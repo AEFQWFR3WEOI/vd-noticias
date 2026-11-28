@@ -12,6 +12,8 @@ import { getReels } from "./lib/reels";
 import AdSlot from "./components/AdSlot";
 import { getActiveAds } from "./lib/ads";
 import MostRead from "./components/MostRead";
+import PollWidget from "./components/PollWidget";
+import { getActivePoll } from "./lib/polls";
 import { getMostRead } from "./lib/analytics";
 import { detectProvince, isProvinceSlug } from "./lib/provinces";
 import { getArticleAuthorName, getBroadcastHub, getPublishedArticles, getRecentVideos, type PublicArticle } from "./lib/public-content";
@@ -68,6 +70,7 @@ export default async function Home() {
     getReels(12),
   ]);
   const [middleAd, mostRead] = await Promise.all([getActiveAds(["homepage-middle"]).then((ads) => ads["homepage-middle"]), getMostRead(7, 5)]);
+  const activePoll = await getActivePoll();
   const lead = published.find((article) => article.isFeatured) || published[0];
   const secondary = published.filter((article) => article.slug !== lead?.slug).slice(0, 4);
   const breaking = published.find((article) => article.isBreaking) || lead;
@@ -133,6 +136,8 @@ export default async function Home() {
       </div></section>}
 
       {mostRead.length >= 3 && <div className="container"><MostRead articles={mostRead} /></div>}
+
+      {activePoll && <div className="container"><PollWidget poll={activePoll} variant="wide" /></div>}
 
       <div className="container"><PulsoRDMap data={pulsoData} /></div>
 
