@@ -5,7 +5,10 @@ import EditorialMedia, { getMediaKind } from "../../components/EditorialMedia";
 import { PageFooter, PageHeader } from "../../components/PageChrome";
 import ListenSummary from "../../components/ListenSummary";
 import AdSlot from "../../components/AdSlot";
+import ShareButtons from "../../components/ShareButtons";
 import { getActiveAds } from "../../lib/ads";
+import MostRead from "../../components/MostRead";
+import { getMostRead } from "../../lib/analytics";
 import { isSpeechEnabled } from "../../lib/speech";
 import { isIndexableArticle, wordCount } from "../../lib/editorial-quality";
 import { getArticleAuthorName, getArticleWithCanonical, getPublishedArticles } from "../../lib/public-content";
@@ -72,17 +75,16 @@ export default async function ArticlePage({ params }: Props) {
   const { paragraphs, sources } = parseArticleBody(article.body);
   const mediaKind = getMediaKind(article.heroImageUrl || "");
   const titleSize = article.title.length > 115 ? "article-title--extra-long" : article.title.length > 78 ? "article-title--long" : article.title.length > 55 ? "article-title--medium" : "";
-  const [authorName, sameCategory, latestArticles, speechEnabled, ads] = await Promise.all([
+  const [authorName, sameCategory, latestArticles, speechEnabled, ads, mostRead] = await Promise.all([
     getArticleAuthorName(article.authorEmail),
     getPublishedArticles(article.categorySlug, 8),
     getPublishedArticles(undefined, 16),
     isSpeechEnabled(),
     getActiveAds(["article-inline", "sidebar-300x600"]),
+    getMostRead(7, 6),
   ]);
   const recommended = [...sameCategory, ...latestArticles].filter((story, index, stories) => story.slug !== slug && stories.findIndex((candidate) => candidate.slug === story.slug) === index).slice(0, 4);
   const storyUrl = `${SITE_URL}/noticia/${article.slug}`;
-  const shareText = encodeURIComponent(`${article.title} — VD Noticias`);
-  const shareUrl = encodeURIComponent(storyUrl);
   const minutes = Math.max(2, Math.ceil(wordCount(article.body) / 210));
   const image = article.heroImageUrl ? absoluteUrl(article.heroImageUrl) : DEFAULT_SHARE_IMAGE;
   const articleSchema = {
@@ -116,20 +118,18 @@ export default async function ArticlePage({ params }: Props) {
         <h1 className={`article-title ${titleSize}`.trim()}>{article.title}</h1>
         <p className="article-deck">{article.summary}</p>{speechEnabled && <ListenSummary slug={article.slug} />}
         <div className="article-byline"><div className="avatar article-avatar"><img src="/vd-noticias-logo.png" alt="VD Noticias" width="96" height="96" /></div><div><b><a href="/autores/redaccion-vd-noticias">{authorName}</a></b><span>Santo Domingo · Publicado <time dateTime={article.publishedAt || article.createdAt}>{formatPublishedDate(article.publishedAt || article.createdAt, true)}</time> · <i>{minutes} min de lectura</i></span>{article.updatedAt !== article.createdAt && <small>Actualizado <time dateTime={article.updatedAt}>{formatPublishedDate(article.updatedAt, true)}</time></small>}</div></div>
-        <nav className="article-share-bar" aria-label="Compartir noticia"><a className="whatsapp" href={`https://wa.me/?text=${shareText}%20${shareUrl}`} target="_blank" rel="noreferrer" aria-label="Compartir por WhatsApp">wa</a><a className="facebook" href={`https://www.facebook.com/sharer/sharer.php?u=${shareUrl}`} target="_blank" rel="noreferrer" aria-label="Compartir en Facebook">f</a><a className="x-social" href={`https://twitter.com/intent/tweet?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noreferrer" aria-label="Compartir en X">𝕏</a><a className="email" href={`mailto:?subject=${shareText}&body=${shareUrl}`} aria-label="Compartir por correo">✉</a><a className="telegram" href={`https://t.me/share/url?url=${shareUrl}&text=${shareText}`} target="_blank" rel="noreferrer" aria-label="Compartir por Telegram">➤</a></nav>
+        <nav className="vd-share-top" aria-label="Compartir noticia"><ShareButtons variant="bar" url={storyUrl} title={article.title} /></nav>
         {article.heroImageUrl && <figure className={`article-hero-media ${mediaKind}`}><EditorialMedia src={article.heroImageUrl} alt={article.title} controls priority /><figcaption>{mediaKind === "video" ? "Video" : mediaKind === "audio" ? "Audio" : "Imagen"} principal de la cobertura · VD Noticias.</figcaption></figure>}
         <div className="article-layout pro-article-layout">
-          <aside className="share-rail"><b>COMPARTIR</b><a href={`https://www.facebook.com/sharer/sharer.php?u=${shareUrl}`} target="_blank" rel="noreferrer">f</a><a href={`https://twitter.com/intent/tweet?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noreferrer">X</a><a href={`https://wa.me/?text=${shareText}%20${shareUrl}`} target="_blank" rel="noreferrer">wa</a></aside>
+          <aside className="share-rail vd-share-rail"><ShareButtons variant="rail" url={storyUrl} title={article.title} /></aside>
           <div className="article-body">
             {paragraphs.map((paragraph, index) => <div key={`${paragraph.slice(0, 24)}-${index}`}><p className={index === 0 ? "dropcap" : ""}>{paragraph}</p>{index === 2 && ads["article-inline"] && <AdSlot ad={ads["article-inline"]} variant="inline" />}</div>)}
-            <a className="article-wa-share" href={`https://wa.me/?text=${shareText}%20${shareUrl}`} target="_blank" rel="noreferrer">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z" /></svg>
-              Comparte esta noticia por WhatsApp
-            </a>
+            <ShareButtons variant="end" url={storyUrl} title={article.title} />
             <footer className="article-endnote">
               <p className="article-endnote-meta"><span>{authorName}</span><span aria-hidden="true">·</span><a href="/terminos">Cómo trabajamos</a><span aria-hidden="true">·</span><a href="/contacto?asunto=correccion">¿Viste un error? Avísanos</a></p>
             </footer>
           </div>
+          <div className="article-side">
           <aside className="most-read vd-latest" aria-labelledby="vd-latest-title">
             <header><h2 id="vd-latest-title"><i aria-hidden="true" />Lo último</h2><a href="/seccion/ultimas">Ver todo</a></header>
             {(() => {
@@ -148,7 +148,9 @@ export default async function ArticlePage({ params }: Props) {
               </>;
             })()}
           </aside>
+          {mostRead.filter((item) => item.slug !== article.slug).length >= 3 && <MostRead compact articles={mostRead.filter((item) => item.slug !== article.slug).slice(0, 5)} />}
           {ads["sidebar-300x600"] && <div className="vd-sidebar-ad"><AdSlot ad={ads["sidebar-300x600"]} variant="skyscraper" /></div>}
+          </div>
         </div>
         <div className="article-end"><div className="topic-tags" id="temas"><span>TEMAS</span><a href={`/seccion/${article.categorySlug}`}>{article.categorySlug}</a><a href="/seccion/nacionales">República Dominicana</a></div><aside className="author-card"><div className="avatar">VD</div><div><span>SOBRE EL AUTOR</span><b>{authorName}</b><p>Redacción responsable de verificar, contextualizar y actualizar la cobertura de VD Noticias.</p></div><a href="/autores/redaccion-vd-noticias">Ver perfil editorial</a></aside></div>
       </article>

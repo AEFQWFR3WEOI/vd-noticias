@@ -11,9 +11,11 @@ import ReelsStrip from "./components/ReelsStrip";
 import { getReels } from "./lib/reels";
 import AdSlot from "./components/AdSlot";
 import { getActiveAds } from "./lib/ads";
+import MostRead from "./components/MostRead";
+import { getMostRead } from "./lib/analytics";
 import { detectProvince, isProvinceSlug } from "./lib/provinces";
 import { getArticleAuthorName, getBroadcastHub, getPublishedArticles, getRecentVideos, type PublicArticle } from "./lib/public-content";
-import { absoluteUrl, PUBLISHER_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL, WHATSAPP_CHANNEL_URL, WHATSAPP_DISPLAY, whatsappLink } from "./lib/site-config";
+import { absoluteUrl, PUBLISHER_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./lib/site-config";
 import { sectionLabel } from "./lib/section-labels";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +67,7 @@ export default async function Home() {
     getBroadcastHub(),
     getReels(12),
   ]);
-  const middleAd = (await getActiveAds(["homepage-middle"]))["homepage-middle"];
+  const [middleAd, mostRead] = await Promise.all([getActiveAds(["homepage-middle"]).then((ads) => ads["homepage-middle"]), getMostRead(7, 5)]);
   const lead = published.find((article) => article.isFeatured) || published[0];
   const secondary = published.filter((article) => article.slug !== lead?.slug).slice(0, 4);
   const breaking = published.find((article) => article.isBreaking) || lead;
@@ -130,16 +132,9 @@ export default async function Home() {
         <ReelsStrip reels={reels} />
       </div></section>}
 
-      <div className="container"><PulsoRDMap data={pulsoData} /></div>
+      {mostRead.length >= 3 && <div className="container"><MostRead articles={mostRead} /></div>}
 
-      <section className="tip-cta" aria-labelledby="tip-cta-title"><div className="container tip-cta-inner">
-        <div><span>TU VOZ EN VD NOTICIAS</span><h2 id="tip-cta-title">¿Viste algo que debe saberse?</h2><p>Envíanos fotos, videos o información. Lo verificamos y tu identidad queda en reserva.</p></div>
-        <div className="tip-cta-actions">
-          <a className="tip-cta-wa" href={whatsappLink("Hola VD Noticias, quiero enviar una denuncia: ")} target="_blank" rel="noopener noreferrer">WhatsApp {WHATSAPP_DISPLAY}</a>
-          <a className="tip-cta-form" href="/denuncia">Usar el formulario</a>
-          {WHATSAPP_CHANNEL_URL && <a className="tip-cta-channel" href={WHATSAPP_CHANNEL_URL} target="_blank" rel="noopener noreferrer">Únete al canal de WhatsApp</a>}
-        </div>
-      </div></section>
+      <div className="container"><PulsoRDMap data={pulsoData} /></div>
 
       <BroadcastHub data={broadcastHub} videos={uploadedVideos} />
 
