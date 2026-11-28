@@ -6,7 +6,7 @@ export const SITE_DESCRIPTION =
 const fallbackUrl = "https://visiondominicanatv.com";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || fallbackUrl).replace(/\/$/, "");
-export const DEFAULT_SHARE_IMAGE = `${SITE_URL}/vd-noticias-logo.png`;
+export const DEFAULT_SHARE_IMAGE = `${SITE_URL}/vd-share.png`;
 
 export function absoluteUrl(path = "/") {
   return new URL(path, `${SITE_URL}/`).toString();
