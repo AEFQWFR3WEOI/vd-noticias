@@ -4,6 +4,8 @@ import HeaderScroll from "./HeaderScroll";
 import { getLiveVisible } from "../lib/public-content";
 import DailyBar from "./DailyBar";
 import AdSlot from "./AdSlot";
+import { WHATSAPP_CHANNEL_URL } from "../lib/site-config";
+import { BRAND_ICONS } from "../lib/brand-icons";
 import { getActiveAds } from "../lib/ads";
 
 const sections = [
@@ -98,6 +100,7 @@ export async function PageHeader({ active, showAd = false }: HeaderProps) {
           <DailyBar />
           <nav className="vd-topbar-links" aria-label="Enlaces rápidos">
             <a className="vd-topbar-tip" href="/denuncia">Envía tu denuncia</a>
+            <a className="vd-topbar-channel" href={WHATSAPP_CHANNEL_URL} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d={BRAND_ICONS.whatsapp} /></svg>Canal de WhatsApp</a>
             <a href="/#boletin">Boletín</a>
             <a href="/publicidad">Anúnciate</a>
             <a href="/rss.xml">RSS</a>
@@ -163,6 +166,7 @@ export async function PageFooter() {
           <b>Información clara. Contexto real. Visión dominicana.</b>
           <p>Una plataforma de Visión Dominicana TV para informar con rapidez, profundidad y responsabilidad.</p>
         </div>
+        <a className="footer-wa-channel" href={WHATSAPP_CHANNEL_URL} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d={BRAND_ICONS.whatsapp} /></svg>Únete al canal de WhatsApp</a>
         {liveVisible ? <a className="footer-live" href="/programacion#en-vivo"><i /> Ver señal en vivo</a> : <a className="footer-live" href="/seccion/videos">Ver videos VD</a>}
       </div>
       <div className="container footer-sitemap">

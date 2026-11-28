@@ -28,7 +28,7 @@ export function formatPublishedDate(value?: string | null, includeTime = false) 
 export const WHATSAPP_NUMBER = "18299123075";
 export const WHATSAPP_DISPLAY = "+1 (829) 912-3075";
 // Pega aquí el enlace del canal de WhatsApp cuando exista (https://whatsapp.com/channel/…).
-export const WHATSAPP_CHANNEL_URL = "";
+export const WHATSAPP_CHANNEL_URL = "https://whatsapp.com/channel/0029VbE9VnL4yltY7biCqr1F";
 
 export function whatsappLink(text: string) {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
