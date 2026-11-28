@@ -3,6 +3,8 @@ import SectionsMenu, { type MenuEntry } from "./SectionsMenu";
 import HeaderScroll from "./HeaderScroll";
 import { getLiveVisible } from "../lib/public-content";
 import DailyBar from "./DailyBar";
+import AdSlot from "./AdSlot";
+import { getActiveAds } from "../lib/ads";
 
 const sections = [
   "Nacionales",
@@ -78,7 +80,7 @@ type HeaderProps = {
 };
 
 export async function PageHeader({ active, showAd = false }: HeaderProps) {
-  const liveVisible = await getLiveVisible();
+  const [liveVisible, topAds] = await Promise.all([getLiveVisible(), showAd ? getActiveAds(["homepage-top"]) : Promise.resolve({} as Awaited<ReturnType<typeof getActiveAds>>)]);
   const menuEntries = liveVisible ? drawerEntries : drawerEntries
     .filter((entry) => entry.title !== "Pódcasts")
     .map((entry) => {
@@ -102,6 +104,8 @@ export async function PageHeader({ active, showAd = false }: HeaderProps) {
           </nav>
         </div>
       </div>
+
+      {topAds["homepage-top"] && <div className="container ad-top-wrap"><AdSlot ad={topAds["homepage-top"]} variant="leaderboard" /></div>}
 
       <HeaderScroll />
       <header className="vd-header" data-show-ad={showAd ? "1" : undefined}>

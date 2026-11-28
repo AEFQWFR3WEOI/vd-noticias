@@ -4,6 +4,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import EditorialMedia, { getMediaKind } from "../../components/EditorialMedia";
 import { PageFooter, PageHeader } from "../../components/PageChrome";
 import ListenSummary from "../../components/ListenSummary";
+import AdSlot from "../../components/AdSlot";
+import { getActiveAds } from "../../lib/ads";
 import { isSpeechEnabled } from "../../lib/speech";
 import { isIndexableArticle, wordCount } from "../../lib/editorial-quality";
 import { getArticleAuthorName, getArticleWithCanonical, getPublishedArticles } from "../../lib/public-content";
@@ -70,11 +72,12 @@ export default async function ArticlePage({ params }: Props) {
   const { paragraphs, sources } = parseArticleBody(article.body);
   const mediaKind = getMediaKind(article.heroImageUrl || "");
   const titleSize = article.title.length > 115 ? "article-title--extra-long" : article.title.length > 78 ? "article-title--long" : article.title.length > 55 ? "article-title--medium" : "";
-  const [authorName, sameCategory, latestArticles, speechEnabled] = await Promise.all([
+  const [authorName, sameCategory, latestArticles, speechEnabled, ads] = await Promise.all([
     getArticleAuthorName(article.authorEmail),
     getPublishedArticles(article.categorySlug, 8),
     getPublishedArticles(undefined, 16),
     isSpeechEnabled(),
+    getActiveAds(["article-inline", "sidebar-300x600"]),
   ]);
   const recommended = [...sameCategory, ...latestArticles].filter((story, index, stories) => story.slug !== slug && stories.findIndex((candidate) => candidate.slug === story.slug) === index).slice(0, 4);
   const storyUrl = `${SITE_URL}/noticia/${article.slug}`;
@@ -118,7 +121,7 @@ export default async function ArticlePage({ params }: Props) {
         <div className="article-layout pro-article-layout">
           <aside className="share-rail"><b>COMPARTIR</b><a href={`https://www.facebook.com/sharer/sharer.php?u=${shareUrl}`} target="_blank" rel="noreferrer">f</a><a href={`https://twitter.com/intent/tweet?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noreferrer">X</a><a href={`https://wa.me/?text=${shareText}%20${shareUrl}`} target="_blank" rel="noreferrer">wa</a></aside>
           <div className="article-body">
-            {paragraphs.map((paragraph, index) => <div key={`${paragraph.slice(0, 24)}-${index}`}><p className={index === 0 ? "dropcap" : ""}>{paragraph}</p>{index === 2 && <aside className="article-ad"><span>PUBLICIDAD</span><strong>Espacio publicitario identificado</strong><small>La publicidad no interviene en las decisiones editoriales.</small></aside>}</div>)}
+            {paragraphs.map((paragraph, index) => <div key={`${paragraph.slice(0, 24)}-${index}`}><p className={index === 0 ? "dropcap" : ""}>{paragraph}</p>{index === 2 && ads["article-inline"] && <AdSlot ad={ads["article-inline"]} variant="inline" />}</div>)}
             <a className="article-wa-share" href={`https://wa.me/?text=${shareText}%20${shareUrl}`} target="_blank" rel="noreferrer">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z" /></svg>
               Comparte esta noticia por WhatsApp
@@ -145,6 +148,7 @@ export default async function ArticlePage({ params }: Props) {
               </>;
             })()}
           </aside>
+          {ads["sidebar-300x600"] && <div className="vd-sidebar-ad"><AdSlot ad={ads["sidebar-300x600"]} variant="skyscraper" /></div>}
         </div>
         <div className="article-end"><div className="topic-tags" id="temas"><span>TEMAS</span><a href={`/seccion/${article.categorySlug}`}>{article.categorySlug}</a><a href="/seccion/nacionales">República Dominicana</a></div><aside className="author-card"><div className="avatar">VD</div><div><span>SOBRE EL AUTOR</span><b>{authorName}</b><p>Redacción responsable de verificar, contextualizar y actualizar la cobertura de VD Noticias.</p></div><a href="/autores/redaccion-vd-noticias">Ver perfil editorial</a></aside></div>
       </article>

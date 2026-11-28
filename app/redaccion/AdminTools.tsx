@@ -41,15 +41,91 @@ export function TeamManager() {
   return <div className="team-manager"><form className="mini-admin-form" onSubmit={submit}><label>Nombre<input name="displayName" placeholder="Nombre del periodista" /></label><label>Correo<input name="email" type="email" required placeholder="periodista@medio.com" /></label><label>Contraseña inicial<input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" placeholder="Mínimo 12 caracteres" /></label><label>Rol<select name="role" defaultValue="journalist"><option value="journalist">Periodista</option><option value="editor">Editor</option><option value="commercial">Comercial</option><option value="administrator">Administrador</option></select></label><button>Crear acceso</button>{message && <p>{message}</p>}</form><div className="team-access-list"><header><b>Personas autorizadas</b><span>{members.filter((member) => member.active).length} activas</span></header>{members.filter((member) => member.active).map((member) => <article key={member.id}><div><b>{member.displayName}</b><small>{member.email}</small></div><span>{member.role}</span>{member.email === currentUserEmail ? <em>Tu cuenta</em> : <button type="button" onClick={() => void revoke(member.email)}>Revocar</button>}</article>)}</div></div>;
 }
 
+type CampaignRow = { id: number; clientName: string; contactEmail: string; placementCode: string; creativeMediaId: number | null; destinationUrl: string | null; startsAt: string; endsAt: string; status: string; impressions: number; clicks: number };
+const PLACEMENT_LABELS: Record<string, string> = { "homepage-top": "Impacto principal · arriba (970×90)", "homepage-middle": "Portada premium · mitad (970×90)", "article-inline": "Dentro de noticia (728×90 o 300×250)", "sidebar-300x600": "Robapágina · columna de noticia (300×600)" };
+const CAMPAIGN_STATUS: Record<string, string> = { proposal: "Propuesta", approved: "Aprobada", active: "Activa", paused: "Pausada", completed: "Finalizada" };
+
 export function CampaignManager() {
   const [message, setMessage] = useState("");
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const form = event.currentTarget; const values = Object.fromEntries(new FormData(form).entries());
-    const response = await fetch("/api/campaigns", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(values) });
-    const result = await response.json() as { campaign?: { id: number }; error?: string };
-    setMessage(response.ok ? `Propuesta publicitaria #${result.campaign?.id} registrada` : result.error ?? "No se pudo guardar"); if (response.ok) form.reset();
+  const [busy, setBusy] = useState(false);
+  const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
+
+  async function load() {
+    const response = await fetch("/api/campaigns");
+    const result = await response.json() as { campaigns?: CampaignRow[] };
+    setCampaigns(result.campaigns ?? []);
   }
-  return <form className="mini-admin-form campaign-form" onSubmit={submit}><label>Cliente<input name="clientName" required /></label><label>Correo<input name="contactEmail" type="email" required /></label><label>Posición<select name="placementCode"><option value="homepage-top">Impacto principal 970 × 90</option><option value="homepage-middle">Portada premium 728 × 90</option><option value="article-inline">Dentro de noticia 728 × 90</option><option value="sidebar-300x600">Robapágina 300 × 600</option><option value="branded-content">Especial de marca</option></select></label><label>Enlace de destino<input name="destinationUrl" type="url" placeholder="https://" /></label><label>Inicio<input name="startsAt" type="date" required /></label><label>Fin<input name="endsAt" type="date" required /></label><button>Crear propuesta</button>{message && <p>{message}</p>}</form>;
+  useEffect(() => { void load(); }, []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form).entries()) as Record<string, FormDataEntryValue>;
+    setBusy(true); setMessage("");
+    let creativeMediaId: number | null = null;
+    const file = values.creative as File;
+    if (file && file.size) {
+      try {
+        const { uploadMediaFile } = await import("./media-upload");
+        const asset = await uploadMediaFile(file, `Anuncio ${String(values.clientName)}`, (progress) => setMessage(`Subiendo anuncio… ${progress}%`));
+        creativeMediaId = asset.id;
+      } catch (error) { setMessage(error instanceof Error ? error.message : "No se pudo subir la imagen"); setBusy(false); return; }
+    }
+    const { creative: _creative, ...rest } = values;
+    const response = await fetch("/api/campaigns", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...rest, creativeMediaId }) });
+    const result = await response.json() as { campaign?: { id: number }; error?: string };
+    setMessage(response.ok ? `Campaña #${result.campaign?.id} guardada` : result.error ?? "No se pudo guardar");
+    if (response.ok) { form.reset(); await load(); }
+    setBusy(false);
+  }
+
+  async function update(id: number, status: string) {
+    const response = await fetch("/api/campaigns", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, status }) });
+    const result = await response.json() as { error?: string };
+    setMessage(response.ok ? "Campaña actualizada" : result.error ?? "No se pudo actualizar");
+    if (response.ok) await load();
+  }
+
+  function copyReport(campaign: CampaignRow) {
+    const ctr = campaign.impressions ? ((campaign.clicks / campaign.impressions) * 100).toFixed(2) : "0.00";
+    const text = `Reporte de campaña · VD Noticias\nCliente: ${campaign.clientName}\nPosición: ${PLACEMENT_LABELS[campaign.placementCode] ?? campaign.placementCode}\nPeriodo: ${campaign.startsAt} al ${campaign.endsAt}\nVistas del anuncio: ${campaign.impressions.toLocaleString("es-DO")}\nClics: ${campaign.clicks.toLocaleString("es-DO")}\nTasa de clics (CTR): ${ctr} %`;
+    void navigator.clipboard?.writeText(text).then(() => setMessage("Reporte copiado. Pégalo en un correo o WhatsApp al cliente."), () => setMessage(text));
+  }
+
+  return <div className="campaigns-manager">
+    <form className="mini-admin-form campaign-form" onSubmit={submit}>
+      <label>Cliente<input name="clientName" required /></label>
+      <label>Correo del cliente<input name="contactEmail" type="email" required /></label>
+      <label>Posición<select name="placementCode">{Object.entries(PLACEMENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label>Enlace de destino<input name="destinationUrl" type="url" placeholder="https://" /></label>
+      <label>Inicio<input name="startsAt" type="date" required /></label>
+      <label>Fin<input name="endsAt" type="date" required /></label>
+      <label>Imagen del anuncio<input name="creative" type="file" accept="image/*" /></label>
+      <label>Estado<select name="status" defaultValue="active"><option value="active">Activa (sale en el sitio en las fechas)</option><option value="proposal">Propuesta (no sale todavía)</option></select></label>
+      <button disabled={busy}>{busy ? "Guardando…" : "Guardar campaña"}</button>
+      {message && <p>{message}</p>}
+    </form>
+    <div className="campaign-list">
+      {campaigns.map((campaign) => {
+        const ctr = campaign.impressions ? ((campaign.clicks / campaign.impressions) * 100).toFixed(2) : "0.00";
+        return <article key={campaign.id} className={`campaign-item is-${campaign.status}`}>
+          {campaign.creativeMediaId ? <img src={`/api/media/${campaign.creativeMediaId}?kind=image`} alt="" /> : <span className="campaign-noimg">Sin imagen</span>}
+          <div className="campaign-info">
+            <b>{campaign.clientName}</b>
+            <small>{PLACEMENT_LABELS[campaign.placementCode] ?? campaign.placementCode} · {campaign.startsAt} → {campaign.endsAt}</small>
+            <div className="campaign-stats"><span><em>{campaign.impressions.toLocaleString("es-DO")}</em> vistas</span><span><em>{campaign.clicks.toLocaleString("es-DO")}</em> clics</span><span><em>{ctr} %</em> CTR</span></div>
+          </div>
+          <div className="campaign-actions">
+            <span className="campaign-status">{CAMPAIGN_STATUS[campaign.status] ?? campaign.status}</span>
+            {campaign.status !== "active" && campaign.status !== "completed" && <button type="button" onClick={() => void update(campaign.id, "active")}>Activar</button>}
+            {campaign.status === "active" && <button type="button" onClick={() => void update(campaign.id, "paused")}>Pausar</button>}
+            {campaign.status !== "completed" && <button type="button" onClick={() => void update(campaign.id, "completed")}>Finalizar</button>}
+            <button type="button" onClick={() => copyReport(campaign)}>Copiar reporte</button>
+          </div>
+        </article>;
+      })}
+    </div>
+  </div>;
 }
 
 export function PasswordChanger() {
