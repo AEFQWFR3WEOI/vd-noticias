@@ -107,11 +107,6 @@ async function Newsroom() {
   const seoMissing = publishedInventory.filter(
     (article) => !article.seoTitle || !article.seoDescription,
   ).length;
-  const sourceMissing = publishedInventory.filter(
-    (article) =>
-      article.categorySlug !== "opinion" &&
-      !/^Fuente consultada:/m.test(article.body),
-  ).length;
   return (
     <main className="newsroom">
       <aside className="newsroom-sidebar">
@@ -225,14 +220,6 @@ async function Newsroom() {
               <p>
                 Publicaciones sin título o descripción específica para
                 buscadores.
-              </p>
-            </article>
-            <article className={sourceMissing ? "needs-attention" : "healthy"}>
-              <span>AGENTE DE FUENTES</span>
-              <b>{sourceMissing}</b>
-              <p>
-                Noticias que requieren documentación visible antes de
-                promoverse.
               </p>
             </article>
           </div>
