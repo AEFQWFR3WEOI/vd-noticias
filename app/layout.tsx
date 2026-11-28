@@ -59,9 +59,9 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: [{ url: "/vd-favicon.svg", type: "image/svg+xml" }],
-    shortcut: "/vd-favicon.svg",
-    apple: "/vd-noticias-logo.png",
+    icon: [{ url: "/favicon.ico", sizes: "48x48" }, { url: "/vd-icon-192.png", type: "image/png", sizes: "192x192" }],
+    shortcut: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
   },
   manifest: "/manifest.webmanifest",
 };
