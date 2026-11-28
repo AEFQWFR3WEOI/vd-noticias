@@ -11,6 +11,8 @@ import ReelsStrip from "./components/ReelsStrip";
 import { getReels } from "./lib/reels";
 import AdSlot from "./components/AdSlot";
 import { getActiveAds } from "./lib/ads";
+import MostRead from "./components/MostRead";
+import { getMostRead } from "./lib/analytics";
 import { detectProvince, isProvinceSlug } from "./lib/provinces";
 import { getArticleAuthorName, getBroadcastHub, getPublishedArticles, getRecentVideos, type PublicArticle } from "./lib/public-content";
 import { absoluteUrl, PUBLISHER_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL, WHATSAPP_CHANNEL_URL, WHATSAPP_DISPLAY, whatsappLink } from "./lib/site-config";
@@ -65,7 +67,7 @@ export default async function Home() {
     getBroadcastHub(),
     getReels(12),
   ]);
-  const middleAd = (await getActiveAds(["homepage-middle"]))["homepage-middle"];
+  const [middleAd, mostRead] = await Promise.all([getActiveAds(["homepage-middle"]).then((ads) => ads["homepage-middle"]), getMostRead(7, 5)]);
   const lead = published.find((article) => article.isFeatured) || published[0];
   const secondary = published.filter((article) => article.slug !== lead?.slug).slice(0, 4);
   const breaking = published.find((article) => article.isBreaking) || lead;
@@ -129,6 +131,8 @@ export default async function Home() {
         <header className="vd-reels-head"><div><span><i aria-hidden="true" /> VD REELS</span><h2 id="vd-reels-title">Las noticias en video</h2></div><nav><a href="/reels">Ver todos los reels</a><a className="vd-reels-ig" href="https://www.instagram.com/visiondominicanatv/" target="_blank" rel="noopener noreferrer">@visiondominicanatv</a></nav></header>
         <ReelsStrip reels={reels} />
       </div></section>}
+
+      {mostRead.length >= 3 && <div className="container"><MostRead articles={mostRead} /></div>}
 
       <div className="container"><PulsoRDMap data={pulsoData} /></div>
 

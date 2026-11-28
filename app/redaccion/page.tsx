@@ -20,6 +20,7 @@ import {
 } from "../lib/editorial-auth";
 import { CampaignManager, PasswordChanger, ReelsManager, TeamManager, TipsManager } from "./AdminTools";
 import ArticleEditor from "./ArticleEditor";
+import { getAudienceStats } from "../lib/analytics";
 import BroadcastManager from "./BroadcastManager";
 import MediaLibrary from "./MediaLibrary";
 import { evaluateEditorialQuality } from "../lib/editorial-quality";
@@ -55,6 +56,7 @@ async function Newsroom() {
       </main>
     );
   const db = await getDbReady();
+  const audience = await getAudienceStats().catch(() => ({ today: 0, week: 0, month: 0, daily: [], topArticles: [], topSections: [] }));
   const [
     statusCounts,
     recent,
@@ -129,6 +131,7 @@ async function Newsroom() {
           <a href="#multimedia">▧ Multimedia</a>
           <a href="#reels">▶ Reels de Instagram</a>
           {canPublish(user.role) && <a href="#emision">◉ Emisión y programas</a>}
+          <a href="#audiencia">▥ Audiencia</a>
           {canManageAds(user.role) && <a href="#publicidad">◫ Publicidad</a>}
           {user.role === "administrator" && <a href="#equipo">◎ Equipo</a>}
           {!isLocalEditorialIdentity(identity.email) && <a href="#mi-cuenta">⚿ Mi cuenta</a>}
@@ -355,6 +358,30 @@ async function Newsroom() {
             <BroadcastManager />
           </section>
         )}
+        <section className="content-panel" id="audiencia">
+          <div className="panel-heading">
+            <div>
+              <span>AUDIENCIA</span>
+              <h2>Visitas del periódico</h2>
+            </div>
+            <p>Lectores reales; no cuenta robots ni la Redacción</p>
+          </div>
+          <div className="audience-kpis">
+            <div><span>Hoy</span><b>{audience.today.toLocaleString("es-DO")}</b></div>
+            <div><span>Últimos 7 días</span><b>{audience.week.toLocaleString("es-DO")}</b></div>
+            <div><span>Últimos 30 días</span><b>{audience.month.toLocaleString("es-DO")}</b></div>
+          </div>
+          <div className="audience-chart" aria-label="Visitas por día, últimas dos semanas">
+            {audience.daily.map((point) => {
+              const max = Math.max(1, ...audience.daily.map((item) => item.views));
+              return <div key={point.day} title={`${point.day}: ${point.views} visitas`}><small>{point.views}</small><i style={{ height: `${Math.round((point.views / max) * 100)}%` }} />{point.day.slice(8)}</div>;
+            })}
+          </div>
+          <div className="audience-top">
+            <div><h3>Noticias más leídas · 7 días</h3>{audience.topArticles.length ? <ol>{audience.topArticles.map((item) => <li key={item.slug}><a href={`/noticia/${item.slug}`} target="_blank" rel="noreferrer">{item.title}</a><span>{Number(item.views).toLocaleString("es-DO")}</span></li>)}</ol> : <p>Aún no hay visitas registradas.</p>}</div>
+            <div><h3>Portada y secciones</h3>{audience.topSections.length ? <ol>{audience.topSections.map((item) => <li key={item.path}>{item.path === "/" ? "Portada" : item.path}<span>{Number(item.views).toLocaleString("es-DO")}</span></li>)}</ol> : <p>Aún no hay visitas registradas.</p>}</div>
+          </div>
+        </section>
         {canManageAds(user.role) && (
           <section className="content-panel" id="publicidad">
             <div className="panel-heading">

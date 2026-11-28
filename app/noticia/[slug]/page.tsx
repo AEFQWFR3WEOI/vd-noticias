@@ -6,6 +6,8 @@ import { PageFooter, PageHeader } from "../../components/PageChrome";
 import ListenSummary from "../../components/ListenSummary";
 import AdSlot from "../../components/AdSlot";
 import { getActiveAds } from "../../lib/ads";
+import MostRead from "../../components/MostRead";
+import { getMostRead } from "../../lib/analytics";
 import { isSpeechEnabled } from "../../lib/speech";
 import { isIndexableArticle, wordCount } from "../../lib/editorial-quality";
 import { getArticleAuthorName, getArticleWithCanonical, getPublishedArticles } from "../../lib/public-content";
@@ -72,12 +74,13 @@ export default async function ArticlePage({ params }: Props) {
   const { paragraphs, sources } = parseArticleBody(article.body);
   const mediaKind = getMediaKind(article.heroImageUrl || "");
   const titleSize = article.title.length > 115 ? "article-title--extra-long" : article.title.length > 78 ? "article-title--long" : article.title.length > 55 ? "article-title--medium" : "";
-  const [authorName, sameCategory, latestArticles, speechEnabled, ads] = await Promise.all([
+  const [authorName, sameCategory, latestArticles, speechEnabled, ads, mostRead] = await Promise.all([
     getArticleAuthorName(article.authorEmail),
     getPublishedArticles(article.categorySlug, 8),
     getPublishedArticles(undefined, 16),
     isSpeechEnabled(),
     getActiveAds(["article-inline", "sidebar-300x600"]),
+    getMostRead(7, 6),
   ]);
   const recommended = [...sameCategory, ...latestArticles].filter((story, index, stories) => story.slug !== slug && stories.findIndex((candidate) => candidate.slug === story.slug) === index).slice(0, 4);
   const storyUrl = `${SITE_URL}/noticia/${article.slug}`;
@@ -130,6 +133,7 @@ export default async function ArticlePage({ params }: Props) {
               <p className="article-endnote-meta"><span>{authorName}</span><span aria-hidden="true">·</span><a href="/terminos">Cómo trabajamos</a><span aria-hidden="true">·</span><a href="/contacto?asunto=correccion">¿Viste un error? Avísanos</a></p>
             </footer>
           </div>
+          <div className="article-side">
           <aside className="most-read vd-latest" aria-labelledby="vd-latest-title">
             <header><h2 id="vd-latest-title"><i aria-hidden="true" />Lo último</h2><a href="/seccion/ultimas">Ver todo</a></header>
             {(() => {
@@ -148,7 +152,9 @@ export default async function ArticlePage({ params }: Props) {
               </>;
             })()}
           </aside>
+          {mostRead.filter((item) => item.slug !== article.slug).length >= 3 && <MostRead compact articles={mostRead.filter((item) => item.slug !== article.slug).slice(0, 5)} />}
           {ads["sidebar-300x600"] && <div className="vd-sidebar-ad"><AdSlot ad={ads["sidebar-300x600"]} variant="skyscraper" /></div>}
+          </div>
         </div>
         <div className="article-end"><div className="topic-tags" id="temas"><span>TEMAS</span><a href={`/seccion/${article.categorySlug}`}>{article.categorySlug}</a><a href="/seccion/nacionales">República Dominicana</a></div><aside className="author-card"><div className="avatar">VD</div><div><span>SOBRE EL AUTOR</span><b>{authorName}</b><p>Redacción responsable de verificar, contextualizar y actualizar la cobertura de VD Noticias.</p></div><a href="/autores/redaccion-vd-noticias">Ver perfil editorial</a></aside></div>
       </article>
