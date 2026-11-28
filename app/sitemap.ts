@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { getPublishedArticles } from "./lib/public-content";
 import { SITE_URL } from "./lib/site-config";
 
-const staticPages = ["", "/nosotros", "/contacto", "/terminos", "/publicidad", "/buscar"];
+const staticPages = ["", "/nosotros", "/contacto", "/terminos", "/publicidad", "/buscar", "/loterias"];
 const sections = ["nacionales", "politica", "economia", "mundo", "deportes", "entretenimiento", "tecnologia", "salud", "educacion", "turismo", "cultura", "opinion", "planeta", "videos"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

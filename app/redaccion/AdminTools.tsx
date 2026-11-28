@@ -2,6 +2,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import { FormEvent, useEffect, useState } from "react";
+import { LOTTERY_DRAWS as LOTTERY_DRAWS_ADMIN } from "../lib/lotteries";
 
 type TeamMember = { id: number; email: string; displayName: string; role: string; active: boolean };
 
@@ -258,5 +259,63 @@ export function TipsManager() {
         <span className="tip-actions">{tip.status !== "reviewing" && <button type="button" onClick={() => void setStatus(tip.id, "reviewing")}>En revisión</button>}{tip.status !== "published" && <button type="button" onClick={() => void setStatus(tip.id, "published")}>Publicada</button>}{tip.status !== "discarded" && <button type="button" onClick={() => void setStatus(tip.id, "discarded")}>Descartar</button>}</span>
       </footer>
     </article>) : <div className="empty-state"><b>No hay denuncias en esta lista</b></div>}
+  </div>;
+}
+
+type LotteryRow = { drawKey: string; drawDate: string; numbers: string[] };
+
+export function LotteryManager() {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santo_Domingo" });
+  const [date, setDate] = useState(today);
+  const [results, setResults] = useState<LotteryRow[]>([]);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState<string>("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+
+  async function load(day = date) {
+    const response = await fetch(`/api/loterias?fecha=${day}`);
+    const result = await response.json() as { results?: LotteryRow[] };
+    setResults(result.results ?? []);
+    setDrafts({});
+  }
+  useEffect(() => { void load(date); }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function save(drawKey: string) {
+    const numbers = drafts[drawKey] ?? "";
+    if (!numbers.trim()) return;
+    setBusy(drawKey); setMessage("");
+    const response = await fetch("/api/loterias", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ drawKey, drawDate: date, numbers }) });
+    const result = await response.json() as { error?: string };
+    setMessage(response.ok ? "Resultado publicado" : result.error ?? "No se pudo guardar");
+    if (response.ok) await load();
+    setBusy("");
+  }
+
+  async function remove(drawKey: string) {
+    if (!window.confirm("¿Quitar este resultado?")) return;
+    setBusy(drawKey);
+    await fetch(`/api/loterias?sorteo=${drawKey}&fecha=${date}`, { method: "DELETE" });
+    await load(); setBusy("");
+  }
+
+  const byKey = new Map(results.map((row) => [row.drawKey, row]));
+  return <div className="lottery-manager">
+    <div className="lottery-manager-top">
+      <label>Fecha del sorteo<input type="date" value={date} max={today} onChange={(event) => setDate(event.target.value || today)} /></label>
+      <p>Escribe los números separados por espacio, por ejemplo <b>05 23 71</b>, y pulsa Publicar. Para corregir, escribe de nuevo y publica.</p>
+    </div>
+    {message && <p className="lottery-message">{message}</p>}
+    <div className="lottery-rows">
+      {LOTTERY_DRAWS_ADMIN.map((draw) => {
+        const saved = byKey.get(draw.key);
+        return <div key={draw.key} className={`lottery-row${saved ? " is-saved" : ""}`}>
+          <span className="lottery-row-name"><small>{draw.lottery}</small>{draw.name}</span>
+          <span className="lottery-row-current">{saved ? saved.numbers.join(" · ") : "—"}</span>
+          <input inputMode="numeric" placeholder={saved ? "Corregir números" : "Números"} value={drafts[draw.key] ?? ""} onChange={(event) => setDrafts((current) => ({ ...current, [draw.key]: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void save(draw.key); } }} />
+          <button type="button" disabled={busy === draw.key || !(drafts[draw.key] ?? "").trim()} onClick={() => void save(draw.key)}>Publicar</button>
+          {saved ? <button type="button" className="lottery-remove" disabled={busy === draw.key} onClick={() => void remove(draw.key)} aria-label="Quitar resultado">✕</button> : <span />}
+        </div>;
+      })}
+    </div>
   </div>;
 }

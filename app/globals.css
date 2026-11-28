@@ -3836,3 +3836,71 @@ a.kicker:hover { color: var(--red) !important; }
   .vd-share--end .vd-share-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vd-share--bar .vd-share-notice { white-space: normal; right: 0; }
 }
+
+/* =====================================================================
+   Loterías
+   ===================================================================== */
+.lot-balls { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.lot-balls b { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; border: 2px solid #0b1f5c; color: #0b1f5c; font: 800 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+.lot-balls b.is-first { background: #0b1f5c; color: #fff; }
+
+.lot-strip { margin: 40px 0 6px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.lot-strip header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 3px solid var(--navy); }
+.lot-strip h2 { display: flex; align-items: center; gap: 10px; margin: 0; font: 800 26px/1.1 Georgia, "Times New Roman", serif; color: var(--navy); }
+.lot-strip h2 i { width: 10px; height: 10px; border-radius: 50%; background: #d71920; }
+.lot-strip header a { font-size: 14px; font-weight: 700; color: #1f4fd1; text-decoration: none; }
+.lot-strip-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, 1fr); gap: 12px; overflow-x: auto; padding: 14px 2px 6px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+.lot-card { scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid #e3e8f0; border-radius: 10px; background: #fff; color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+.lot-card:hover { border-color: #0b1f5c; box-shadow: 0 6px 16px rgba(11,31,92,.08); }
+.lot-card-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #6b7487; }
+.lot-card-top em { font-style: normal; font-weight: 700; }
+.lot-card-top small { text-transform: capitalize; }
+.lot-card-name { font-size: 15px; color: #0b1430; }
+.lot-card .lot-balls b { width: 32px; height: 32px; font-size: 14px; }
+
+.lot-hero { padding: 34px 0 20px; border-bottom: 1px solid #e3e8f0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.lot-hero h1 { margin: 0 0 6px; font: 800 40px/1.08 Georgia, "Times New Roman", serif; color: #0b1430; }
+.lot-hero p { margin: 0 0 18px; color: #5b6476; font-size: 17px; }
+.lot-days { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.lot-days a { flex: 0 0 auto; padding: 8px 14px; border: 1px solid #d5dce8; border-radius: 999px; color: #0b1430; text-decoration: none; font-size: 14px; font-weight: 600; text-transform: capitalize; }
+.lot-days a.is-active { background: #0b1f5c; border-color: #0b1f5c; color: #fff; }
+.lot-body { padding: 26px 0 40px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.lot-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+.lot-group { border: 1px solid #e3e8f0; border-radius: 12px; background: #fff; overflow: hidden; }
+.lot-group h2 { margin: 0; padding: 12px 16px; background: #0b1f5c; color: #fff; font: 800 18px/1.2 Georgia, serif; }
+.lot-group ul { list-style: none; margin: 0; padding: 0; }
+.lot-group li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-top: 1px solid #eef1f5; }
+.lot-group li:first-child { border-top: 0; }
+.lot-name { display: flex; flex-direction: column; gap: 2px; font-weight: 700; color: #0b1430; }
+.lot-name small { font-weight: 500; font-size: 12px; color: #6b7487; text-transform: capitalize; }
+.lot-wait { font-size: 13px; color: #8a94a6; }
+.lot-group li.is-pending .lot-name { color: #6b7487; font-weight: 600; }
+.lot-note { margin: 24px 0 0; font-size: 13px; color: #6b7487; }
+@media (max-width: 640px) {
+  .lot-hero h1 { font-size: 30px; }
+  .lot-board { grid-template-columns: 1fr; }
+  .lot-group li { flex-direction: column; align-items: flex-start; }
+  .lot-strip h2 { font-size: 22px; }
+}
+
+/* Panel de loterías (Redacción) */
+.lottery-manager-top { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
+.lottery-manager-top label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; }
+.lottery-manager-top p { margin: 0; flex: 1; min-width: 220px; color: #5b6476; font-size: 14px; }
+.lottery-message { margin: 0 0 10px; font-weight: 700; color: #0f5132; }
+.lottery-rows { display: flex; flex-direction: column; border: 1px solid #e3e8f0; border-radius: 8px; overflow: hidden; background: #fff; }
+.lottery-row { display: grid; grid-template-columns: minmax(150px, 1.3fr) minmax(90px, 1fr) minmax(120px, 1fr) auto 34px; gap: 10px; align-items: center; padding: 9px 12px; border-top: 1px solid #eef1f5; }
+.lottery-row:first-child { border-top: 0; }
+.lottery-row.is-saved { background: #f3fbf6; }
+.lottery-row-name { display: flex; flex-direction: column; font-weight: 700; }
+.lottery-row-name small { font-weight: 500; color: #6b7487; font-size: 12px; }
+.lottery-row-current { font-weight: 800; color: #0b1f5c; font-variant-numeric: tabular-nums; }
+.lottery-row input { padding: 8px 10px; border: 1px solid #d5dce8; border-radius: 6px; font-size: 15px; }
+.lottery-row button { padding: 8px 12px; border: 0; border-radius: 6px; background: #0b1f5c; color: #fff; font-weight: 700; cursor: pointer; }
+.lottery-row button:disabled { opacity: .4; cursor: default; }
+.lottery-row .lottery-remove { background: transparent; color: #b42318; padding: 6px; }
+@media (max-width: 760px) {
+  .lottery-row { grid-template-columns: 1fr auto; }
+  .lottery-row-current { grid-column: 1; }
+  .lottery-row input { grid-column: 1; }
+}

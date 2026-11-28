@@ -58,6 +58,7 @@ const drawerEntries: MenuEntry[] = [
   { title: "Planeta", href: "/seccion/planeta", links: sub("Medioambiente", "Ciencia", "Clima", "Tecnología", "Historia", "Cambio Climático") },
   { title: "Videos", href: "/seccion/videos", links: sub("En vivo", "Programación", "Videos") },
   { title: "Reels", href: "/reels" },
+  { title: "Loterías", href: "/loterias" },
   { title: "Pódcasts", href: "/programacion#programas" },
   { title: "Envía tu denuncia", href: "/denuncia" },
 ];
@@ -98,6 +99,7 @@ export async function PageHeader({ active, showAd = false }: HeaderProps) {
           <DailyBar />
           <nav className="vd-topbar-links" aria-label="Enlaces rápidos">
             <a className="vd-topbar-tip" href="/denuncia">Envía tu denuncia</a>
+            <a href="/loterias">Loterías</a>
             <a href="/#boletin">Boletín</a>
             <a href="/publicidad">Anúnciate</a>
             <a href="/rss.xml">RSS</a>

@@ -18,7 +18,7 @@ import {
   canPublish,
   getEditorialUser,
 } from "../lib/editorial-auth";
-import { CampaignManager, PasswordChanger, ReelsManager, TeamManager, TipsManager } from "./AdminTools";
+import { CampaignManager, LotteryManager, PasswordChanger, ReelsManager, TeamManager, TipsManager } from "./AdminTools";
 import ArticleEditor from "./ArticleEditor";
 import { getAudienceStats } from "../lib/analytics";
 import BroadcastManager from "./BroadcastManager";
@@ -131,6 +131,7 @@ async function Newsroom() {
           <a href="#multimedia">▧ Multimedia</a>
           <a href="#reels">▶ Reels de Instagram</a>
           {canPublish(user.role) && <a href="#emision">◉ Emisión y programas</a>}
+          <a href="#loterias">◉ Loterías</a>
           <a href="#audiencia">▥ Audiencia</a>
           {canManageAds(user.role) && <a href="#publicidad">◫ Publicidad</a>}
           {user.role === "administrator" && <a href="#equipo">◎ Equipo</a>}
@@ -358,6 +359,16 @@ async function Newsroom() {
             <BroadcastManager />
           </section>
         )}
+        <section className="content-panel" id="loterias">
+          <div className="panel-heading">
+            <div>
+              <span>LOTERÍAS</span>
+              <h2>Resultados del día</h2>
+            </div>
+            <p>Salen al instante en la portada y en /loterias</p>
+          </div>
+          <LotteryManager />
+        </section>
         <section className="content-panel" id="audiencia">
           <div className="panel-heading">
             <div>
