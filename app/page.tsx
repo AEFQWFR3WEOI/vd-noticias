@@ -9,6 +9,8 @@ import PulsoRDMap, { type PulsoData } from "./components/PulsoRDMap";
 import HomeSections, { HOME_SECTIONS, type HomeStory } from "./components/HomeSections";
 import ReelsStrip from "./components/ReelsStrip";
 import { getReels } from "./lib/reels";
+import AdSlot from "./components/AdSlot";
+import { getActiveAds } from "./lib/ads";
 import { detectProvince, isProvinceSlug } from "./lib/provinces";
 import { getArticleAuthorName, getBroadcastHub, getPublishedArticles, getRecentVideos, type PublicArticle } from "./lib/public-content";
 import { absoluteUrl, PUBLISHER_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL, WHATSAPP_CHANNEL_URL, WHATSAPP_DISPLAY, whatsappLink } from "./lib/site-config";
@@ -63,6 +65,7 @@ export default async function Home() {
     getBroadcastHub(),
     getReels(12),
   ]);
+  const middleAd = (await getActiveAds(["homepage-middle"]))["homepage-middle"];
   const lead = published.find((article) => article.isFeatured) || published[0];
   const secondary = published.filter((article) => article.slug !== lead?.slug).slice(0, 4);
   const breaking = published.find((article) => article.isBreaking) || lead;
@@ -142,7 +145,7 @@ export default async function Home() {
 
       <div className="container front-page-after-media">
         {briefing.length > 0 && <div className="smart-briefing-shell"><SmartBriefing articles={briefing} /></div>}
-        <aside className="pro-inline-ad" aria-label="Publicidad horizontal"><span>PUBLICIDAD · SUPER BANNER 970 × 90</span><div><b>Su empresa frente a una audiencia informada</b><a href="/publicidad">Solicitar propuesta comercial</a></div></aside>
+        {middleAd ? <AdSlot ad={middleAd} variant="leaderboard" /> : <aside className="pro-inline-ad" aria-label="Publicidad horizontal"><span>PUBLICIDAD · SUPER BANNER 970 × 90</span><div><b>Su empresa frente a una audiencia informada</b><a href="/publicidad">Solicitar propuesta comercial</a></div></aside>}
       </div>
 
       <div className="container complete-newspaper"><HomeSections sections={homeSections} authors={opinionAuthors} /></div>
