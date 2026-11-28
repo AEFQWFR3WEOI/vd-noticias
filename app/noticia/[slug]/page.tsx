@@ -125,7 +125,7 @@ export default async function ArticlePage({ params }: Props) {
           <aside className="share-rail vd-share-rail"><ShareButtons variant="rail" url={storyUrl} title={article.title} /></aside>
           <div className="article-body">
             {paragraphs.map((paragraph, index) => <div key={`${paragraph.slice(0, 24)}-${index}`}><p className={index === 0 ? "dropcap" : ""}>{paragraph}</p>{index === 2 && ads["article-inline"] && <AdSlot ad={ads["article-inline"]} variant="inline" />}</div>)}
-            <ShareButtons variant="end" url={storyUrl} title={article.title} />
+            
             <a className="article-wa-channel" href={WHATSAPP_CHANNEL_URL} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d={BRAND_ICONS.whatsapp} /></svg><span><b>Recibe las noticias en tu WhatsApp</b><small>Únete gratis al canal de VD Noticias</small></span><em>Unirme</em></a>
             <footer className="article-endnote">
               <p className="article-endnote-meta"><span>{authorName}</span><span aria-hidden="true">·</span><a href="/terminos">Cómo trabajamos</a><span aria-hidden="true">·</span><a href="/contacto?asunto=correccion">¿Viste un error? Avísanos</a></p>
