@@ -18,7 +18,7 @@ import {
   canPublish,
   getEditorialUser,
 } from "../lib/editorial-auth";
-import { CampaignManager, PasswordChanger, ReelsManager, TeamManager, TipsManager } from "./AdminTools";
+import { CampaignManager, PasswordChanger, PollManager, ReelsManager, TeamManager, TipsManager } from "./AdminTools";
 import ArticleEditor from "./ArticleEditor";
 import { getAudienceStats } from "../lib/analytics";
 import BroadcastManager from "./BroadcastManager";
@@ -131,6 +131,7 @@ async function Newsroom() {
           <a href="#multimedia">▧ Multimedia</a>
           <a href="#reels">▶ Reels de Instagram</a>
           {canPublish(user.role) && <a href="#emision">◉ Emisión y programas</a>}
+          {canPublish(user.role) && <a href="#encuestas">◔ Encuestas</a>}
           <a href="#audiencia">▥ Audiencia</a>
           {canManageAds(user.role) && <a href="#publicidad">◫ Publicidad</a>}
           {user.role === "administrator" && <a href="#equipo">◎ Equipo</a>}
@@ -356,6 +357,18 @@ async function Newsroom() {
               <p>Señal en vivo, programas y pódcasts</p>
             </div>
             <BroadcastManager />
+          </section>
+        )}
+        {canPublish(user.role) && (
+          <section className="content-panel" id="encuestas">
+            <div className="panel-heading">
+              <div>
+                <span>ENCUESTAS</span>
+                <h2>Pregunta a los lectores</h2>
+              </div>
+              <p>Una encuesta activa a la vez · un voto por persona</p>
+            </div>
+            <PollManager />
           </section>
         )}
         <section className="content-panel" id="audiencia">

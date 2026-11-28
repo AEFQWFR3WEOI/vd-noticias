@@ -260,3 +260,62 @@ export function TipsManager() {
     </article>) : <div className="empty-state"><b>No hay denuncias en esta lista</b></div>}
   </div>;
 }
+
+type PollRow = { id: number; question: string; options: string[]; counts: number[]; total: number; status: string; createdAt: string };
+
+export function PollManager() {
+  const [polls, setPolls] = useState<PollRow[]>([]);
+  const [options, setOptions] = useState(["Sí", "No"]);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    const response = await fetch("/api/encuestas");
+    const result = await response.json() as { polls?: PollRow[] };
+    setPolls(result.polls ?? []);
+  }
+  useEffect(() => { void load(); }, []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const question = String(new FormData(form).get("question") ?? "");
+    setBusy(true); setMessage("");
+    const response = await fetch("/api/encuestas", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question, options }) });
+    const result = await response.json() as { error?: string };
+    setMessage(response.ok ? "Encuesta publicada. Ya aparece en la portada y en las noticias." : result.error ?? "No se pudo publicar");
+    if (response.ok) { form.reset(); setOptions(["Sí", "No"]); await load(); }
+    setBusy(false);
+  }
+
+  async function update(id: number, status: "active" | "closed") {
+    await fetch("/api/encuestas", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, status }) });
+    await load();
+  }
+  async function remove(id: number) {
+    if (!window.confirm("¿Borrar esta encuesta y todos sus votos?")) return;
+    await fetch(`/api/encuestas?id=${id}`, { method: "DELETE" });
+    await load();
+  }
+
+  return <div className="poll-manager">
+    <form className="mini-admin-form poll-form" onSubmit={submit}>
+      <label className="poll-form-question">Pregunta<textarea name="question" rows={2} maxLength={240} required placeholder="¿Está de acuerdo con…?" /></label>
+      {options.map((option, index) => <label key={index}>Opción {index + 1}<span className="poll-option-row"><input value={option} maxLength={80} required onChange={(event) => setOptions((current) => current.map((value, i) => i === index ? event.target.value : value))} />{options.length > 2 && <button type="button" onClick={() => setOptions((current) => current.filter((_, i) => i !== index))} aria-label="Quitar opción">✕</button>}</span></label>)}
+      {options.length < 5 && <button type="button" className="poll-add" onClick={() => setOptions((current) => [...current, ""])}>+ Agregar opción</button>}
+      <button disabled={busy}>{busy ? "Publicando…" : "Publicar encuesta"}</button>
+      <small>Al publicarla, la encuesta anterior se cierra y queda guardada con sus resultados.</small>
+      {message && <p>{message}</p>}
+    </form>
+    <div className="poll-list">
+      {polls.map((poll) => <article key={poll.id} className={`poll-item is-${poll.status}`}>
+        <div className="poll-item-head"><b>{poll.question}</b><span className="campaign-status">{poll.status === "active" ? "En el sitio" : "Cerrada"}</span></div>
+        <ul>{poll.options.map((option, index) => <li key={index}><span>{option}</span><em>{poll.total ? ((poll.counts[index] / poll.total) * 100).toFixed(1) : "0.0"} % · {poll.counts[index]}</em></li>)}</ul>
+        <div className="poll-item-foot"><small>{poll.total} votos · {poll.createdAt.slice(0, 10)}</small>
+          {poll.status === "active" ? <button type="button" onClick={() => void update(poll.id, "closed")}>Cerrar</button> : <button type="button" onClick={() => void update(poll.id, "active")}>Volver a mostrar</button>}
+          <button type="button" className="poll-delete" onClick={() => void remove(poll.id)}>Borrar</button>
+        </div>
+      </article>)}
+    </div>
+  </div>;
+}
