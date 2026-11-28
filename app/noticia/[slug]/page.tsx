@@ -155,7 +155,7 @@ export default async function ArticlePage({ params }: Props) {
           {ads["sidebar-300x600"] && <div className="vd-sidebar-ad"><AdSlot ad={ads["sidebar-300x600"]} variant="skyscraper" /></div>}
           </div>
         </div>
-        <div className="article-end"><div className="topic-tags" id="temas"><span>TEMAS</span><a href={`/seccion/${article.categorySlug}`}>{article.categorySlug}</a><a href="/seccion/nacionales">República Dominicana</a></div><aside className="author-card"><div className="avatar">VD</div><div><span>SOBRE EL AUTOR</span><b>{authorName}</b><p>Redacción responsable de verificar, contextualizar y actualizar la cobertura de VD Noticias.</p></div><a href="/autores/redaccion-vd-noticias">Ver perfil editorial</a></aside></div>
+        <nav className="article-end vd-topics" id="temas" aria-label="Temas relacionados"><span>Más sobre</span><a href={`/seccion/${article.categorySlug}`}>{sectionLabel(article.categorySlug)}</a><a href="/seccion/nacionales">República Dominicana</a></nav>
       </article>
       {recommended.length > 0 && <section className="container article-recommendations" aria-labelledby="recommendations-heading"><div className="article-recommendations-title"><h2 id="recommendations-heading">Noticias que te pueden interesar</h2><a href={`/seccion/${article.categorySlug}`}>Ver la sección</a></div><div className="article-recommendations-grid">{recommended.map((story) => <article key={story.slug}><a href={`/noticia/${story.slug}`}><EditorialMedia src={story.heroImageUrl || "/vd-noticias-logo.png"} alt={story.title} /><span className="kicker">{sectionLabel(story.categorySlug)}</span><h3>{story.title}</h3><p>{story.summary}</p></a></article>)}</div></section>}
       <PageFooter />
