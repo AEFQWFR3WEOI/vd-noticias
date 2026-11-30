@@ -4092,3 +4092,13 @@ a.kicker:hover { color: var(--red) !important; }
 @media (max-width: 900px) {
   .pro-article .article-hero-media.video { max-width: none; border-radius: 0; margin-left: -14px; margin-right: -14px; }
 }
+
+/* «Lo último»: foto arriba y titular debajo (sin texto encima de la foto) */
+.vd-latest-feature { display: flex; flex-direction: column; aspect-ratio: auto; background: transparent; border-radius: 0; overflow: visible; color: inherit; }
+.vd-latest-feature .editorial-media-element { position: relative; inset: auto; display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 6px; }
+.vd-latest-feature:hover .editorial-media-element { transform: none; filter: brightness(1.05); }
+.vd-latest-shade { display: none; }
+.vd-latest-feature-text { position: static; padding: 10px 0 12px; gap: 6px; color: var(--navy); border-bottom: 1px solid #edf0f5; }
+.vd-latest-feature-text b { font: 800 17px/1.28 Georgia, serif; color: #101827; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.vd-latest-feature:hover .vd-latest-feature-text b { color: var(--red); }
+.vd-latest-feature-text time { color: var(--red); font-weight: 800; }
