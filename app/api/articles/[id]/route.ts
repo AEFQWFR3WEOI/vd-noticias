@@ -34,3 +34,20 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return Response.json({ article: updated });
   } catch { return Response.json({ error: "No se pudo actualizar la noticia" }, { status: 500 }); }
 }
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await getEditorialUser();
+    if (!user) return Response.json({ error: "Acceso no autorizado" }, { status: 401 });
+    if (!canPublish(user.role)) return Response.json({ error: "Solo editores y administradores pueden borrar noticias" }, { status: 403 });
+    const id = Number((await params).id);
+    if (!Number.isInteger(id)) return Response.json({ error: "Identificador inválido" }, { status: 400 });
+    const db = await getDbReady();
+    const [current] = await db.select().from(articles).where(eq(articles.id, id)).limit(1);
+    if (!current) return Response.json({ error: "Noticia no encontrada" }, { status: 404 });
+    await db.delete(articleRevisions).where(eq(articleRevisions.articleId, id));
+    await db.delete(articles).where(eq(articles.id, id));
+    await db.insert(auditLog).values({ actorEmail: user.email, action: "article.deleted", entityType: "article", entityId: String(id), detail: current.title });
+    return Response.json({ deleted: true });
+  } catch { return Response.json({ error: "No se pudo borrar la noticia" }, { status: 500 }); }
+}

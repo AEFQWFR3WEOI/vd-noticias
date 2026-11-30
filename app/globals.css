@@ -352,7 +352,8 @@ button, input { font: inherit; }
 .checkbox-label input { width: auto; }
 .editor-actions { display: flex; gap: 10px; justify-content: flex-end; }
 .editor-actions button { border: 1px solid #c9d1dc; background: white; color: var(--navy); padding: 11px 15px; font-size: 10px; font-weight: 900; cursor: pointer; }
-.editor-actions button:nth-child(2) { background: var(--blue); border-color: var(--blue); color: white; }
+.editor-actions .editor-delete { margin-right: auto; color: #c8102e; border-color: #f0c2ca; }
+.editor-actions button[value="review"] { background: var(--blue); border-color: var(--blue); color: white; }
 .editor-actions .publish { background: var(--red); border-color: var(--red); color: white; }
 .editor-actions button:disabled { opacity: .5; cursor: wait; }
 .editor-message { background: #eef3f8; color: #35506f; padding: 11px; font-size: 10px; margin: 0; }
@@ -1320,9 +1321,10 @@ button, input { font: inherit; }
 .media-card-info { padding: 12px 12px 10px; display: grid; gap: 5px; }
 .media-card-info b { overflow: hidden; color: var(--navy); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .media-card-info small { color: #7d8795; font-size: 8px; }
-.media-card-actions { display: grid; grid-template-columns: 1.2fr 1fr auto; border-top: 1px solid #e1e6ed; }
+.media-card-actions { display: grid; grid-template-columns: 1.2fr 1fr auto auto; border-top: 1px solid #e1e6ed; }
 .media-card-actions button, .media-card-actions a { border: 0; padding: 10px 11px; background: #f7f9fc; color: var(--blue); font-size: 8px; font-weight: 900; cursor: pointer; }
-.media-card-actions button + button, .media-card-actions a { border-left: 1px solid #e1e6ed; }
+.media-card-actions button + button, .media-card-actions a, .media-card-actions a + button { border-left: 1px solid #e1e6ed; }
+.media-card-actions .media-delete { color: #c8102e; }
 
 /* Uploaded video and audio in editorial surfaces */
 .editorial-media-element { display: block; width: 100%; object-fit: cover; background: #02091b; }

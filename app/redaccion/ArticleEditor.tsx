@@ -45,6 +45,17 @@ export default function ArticleEditor({ canPublish, article }: Props) {
     }));
   }
 
+  async function remove() {
+    if (!article) return;
+    if (!window.confirm(`¿Borrar definitivamente "${article.title}"? Esta acción no se puede deshacer.`)) return;
+    setBusy(true);
+    const response = await fetch(`/api/articles/${article.id}`, { method: "DELETE" });
+    const result = (await response.json().catch(() => ({}))) as { error?: string };
+    setBusy(false);
+    if (!response.ok) { setMessage(result.error ?? "No se pudo borrar la noticia"); return; }
+    window.location.href = "/redaccion";
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
@@ -76,6 +87,6 @@ export default function ArticleEditor({ canPublish, article }: Props) {
     <label>Contenido de la noticia<textarea className="body-editor" name="body" rows={14} required defaultValue={initialBody} placeholder="Redacta el cuerpo completo de la noticia…" /><small>{words} palabras · mínimo editorial: 150</small></label>
     <div className="editor-media"><label>Multimedia principal<input type="file" name="hero" accept="image/*,video/*,audio/*" /><small>Imagen, video o audio · máximo 100 MB</small></label><label>Descripción del archivo<input name="imageAlt" placeholder="Describe con precisión la imagen, el video o el audio" /></label><label className="media-url-field">O usar un enlace de la Biblioteca multimedia<input name="mediaUrl" type="url" defaultValue={article?.heroImageUrl || ""} placeholder="Pega aquí el enlace que copiaste de Multimedia" /><small>Los videos publicados aparecen automáticamente en VD Play y enlazan al artículo.</small></label><label className="checkbox-label"><input type="checkbox" name="isBreaking" defaultChecked={article?.isBreaking} /> Marcar como última hora</label></div>
     <aside className={`quality-agent ${findings.some((finding) => finding.level === "error") ? "quality-agent--pending" : "quality-agent--ready"}`}><span>AGENTE DE CALIDAD EDITORIAL</span><h3>{findings.length ? `${findings.length} controles pendientes` : "Listo para revisión humana"}</h3>{findings.length ? <ul>{findings.map((finding) => <li className={finding.level} key={finding.code}>{finding.label}</li>)}</ul> : <p>El sistema no detecta bloqueos técnicos. Un editor todavía debe verificar los hechos y aprobar la publicación.</p>}</aside>
-    <div className="editor-actions"><button type="submit" value="draft" disabled={busy}>Guardar borrador</button><button type="submit" value="review" disabled={busy}>Enviar a revisión</button>{canPublish && <button className="publish" type="submit" value="published" disabled={busy}>{article?.status === "published" ? "Actualizar publicación" : "Publicar ahora"}</button>}</div>{message && <p className="editor-message">{message}</p>}
+    <div className="editor-actions">{article && canPublish && <button className="editor-delete" type="button" onClick={() => void remove()} disabled={busy}>Borrar noticia</button>}<button type="submit" value="draft" disabled={busy}>Guardar borrador</button><button type="submit" value="review" disabled={busy}>Enviar a revisión</button>{canPublish && <button className="publish" type="submit" value="published" disabled={busy}>{article?.status === "published" ? "Actualizar publicación" : "Publicar ahora"}</button>}</div>{message && <p className="editor-message">{message}</p>}
   </form>;
 }
