@@ -64,6 +64,17 @@ export default function NewsList({ initial, canPublish, compact = false }: { ini
     notify(status === "published" ? "Noticia publicada" : "Noticia retirada de la web");
   }
 
+  async function toggleFeatured(row: NewsRow) {
+    setBusy(row.id);
+    const isFeatured = !row.isFeatured;
+    const response = await fetch(`/api/articles/${row.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: row.status, isFeatured }) });
+    const result = (await response.json().catch(() => ({}))) as { error?: string };
+    setBusy(null);
+    if (!response.ok) { notify(result.error ?? "No se pudo cambiar"); return; }
+    setRows((current) => current.map((item) => item.id === row.id ? { ...item, isFeatured } : item));
+    notify(isFeatured ? "Marcada como destacada: sale en lo principal de la portada" : "Ya no es destacada");
+  }
+
   async function remove(row: NewsRow) {
     if (!window.confirm(`¿Borrar definitivamente "${row.title}"?\n\nEsta acción no se puede deshacer.`)) return;
     setBusy(row.id);
@@ -120,6 +131,7 @@ export default function NewsList({ initial, canPublish, compact = false }: { ini
               <div className="rd-news-actions">
                 <a className="rd-btn rd-btn--small" href={`/redaccion/editar/${row.id}`}>Editar</a>
                 {!compact && row.status === "published" && <a className="rd-btn rd-btn--small rd-btn--ghost" href={`/noticia/${row.slug}`} target="_blank" rel="noreferrer">Ver</a>}
+                {!compact && canPublish && row.status === "published" && <button type="button" className={`rd-btn rd-btn--small ${row.isFeatured ? "rd-btn--star" : "rd-btn--ghost"}`} disabled={busy === row.id} onClick={() => void toggleFeatured(row)} title={row.isFeatured ? "Quitar de destacadas" : "Poner como noticia principal de la portada"}>{row.isFeatured ? "★ Destacada" : "☆ Destacar"}</button>}
                 {!compact && canPublish && (row.status === "published"
                   ? <button type="button" className="rd-btn rd-btn--small rd-btn--ghost" disabled={busy === row.id} onClick={() => void setStatus(row, "draft")}>Retirar</button>
                   : <button type="button" className="rd-btn rd-btn--small rd-btn--green" disabled={busy === row.id} onClick={() => void setStatus(row, "published")}>Publicar</button>)}

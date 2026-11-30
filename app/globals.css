@@ -4081,3 +4081,6 @@ a.kicker:hover { color: var(--red) !important; }
   .rd-news-search input { width: 100%; }
   .rd-news-search { width: 100%; }
 }
+
+.rd-btn--star { background: #fff6dc; color: #8a5a00 !important; border-color: #f1d27c; }
+.rd-btn--star:hover { background: #ffefc2; filter: none; }
