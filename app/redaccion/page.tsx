@@ -5,6 +5,7 @@ import {
   adCampaigns,
   articles,
   broadcastPrograms,
+  citizenTips,
   contactMessages,
   editorialUsers,
   mediaAssets,
@@ -23,6 +24,9 @@ import ArticleEditor from "./ArticleEditor";
 import { getAudienceStats } from "../lib/analytics";
 import BroadcastManager from "./BroadcastManager";
 import MediaLibrary from "./MediaLibrary";
+import NewsList, { type NewsRow } from "./NewsList";
+import Shell, { buildGroups, Icon, ROLE_LABELS, type NewsroomView } from "./Shell";
+import type React from "react";
 import { evaluateEditorialQuality } from "../lib/editorial-quality";
 
 export const dynamic = "force-dynamic";
@@ -31,8 +35,8 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-async function Newsroom() {
-  const identity = await requireSessionUser("/redaccion");
+async function Newsroom({ view }: { view?: string }) {
+  const identity = await requireSessionUser(view ? `/redaccion?v=${view}` : "/redaccion");
   const user = await getEditorialUser();
   if (!user)
     return (
@@ -59,7 +63,6 @@ async function Newsroom() {
   const audience = await getAudienceStats().catch(() => ({ today: 0, week: 0, month: 0, daily: [], topArticles: [], topSections: [] }));
   const [
     statusCounts,
-    recent,
     inventory,
     inbox,
     userCount,
@@ -71,7 +74,6 @@ async function Newsroom() {
       .select({ status: articles.status, count: sql<number>`count(*)` })
       .from(articles)
       .groupBy(articles.status),
-    db.select().from(articles).orderBy(desc(articles.updatedAt)).limit(6),
     db.select().from(articles).orderBy(desc(articles.updatedAt)).limit(500),
     db
       .select()
@@ -109,333 +111,156 @@ async function Newsroom() {
   const seoMissing = publishedInventory.filter(
     (article) => !article.seoTitle || !article.seoDescription,
   ).length;
-  return (
-    <main className="newsroom">
-      <aside className="newsroom-sidebar">
-        <a
-          className="newsroom-brand"
-          href="/"
-          aria-label="VD Noticias, portada"
-        >
-          <img src="/vd-noticias-logo.png" alt="VD Noticias" />
-        </a>
-        <nav>
-          <a className="active" href="#panel">
-            ▦ Panel
-          </a>
-          <a href="#agentes">◇ Control GEO</a>
-          <a href="#nueva">＋ Nueva noticia</a>
-          <a href="#contenido">▤ Contenido</a>
-          <a href="#denuncias">⚑ Denuncias</a>
-          <a href="#buzon">✉ Buzón</a>
-          <a href="#multimedia">▧ Multimedia</a>
-          <a href="#reels">▶ Reels de Instagram</a>
-          {canPublish(user.role) && <a href="#emision">◉ Emisión y programas</a>}
-          {canPublish(user.role) && <a href="#encuestas">◔ Encuestas</a>}
-          <a href="#audiencia">▥ Audiencia</a>
-          {canManageAds(user.role) && <a href="#publicidad">◫ Publicidad</a>}
-          {user.role === "administrator" && <a href="#equipo">◎ Equipo</a>}
-          {!isLocalEditorialIdentity(identity.email) && <a href="#mi-cuenta">⚿ Mi cuenta</a>}
-        </nav>
-        <div className="sidebar-bottom">
-          <small>Sesión de</small>
-          <b>{identity.displayName}</b>
-          <span>{user.role}</span>
-          {isLocalEditorialIdentity(identity.email) ? (
-            <small>Modo local · datos aislados</small>
-          ) : (
-            <form action="/api/auth/logout" method="post">
-              <input type="hidden" name="returnTo" value="/" />
-              <button type="submit">Cerrar sesión</button>
-            </form>
-          )}
+  const role = user.role;
+  const tipsNew = await db.select({ count: sql<number>`count(*)` }).from(citizenTips).where(eq(citizenTips.status, "new")).then((rows) => rows[0]?.count ?? 0).catch(() => 0);
+  const valid: NewsroomView[] = ["inicio", "noticias", "nueva", "denuncias", "buzon", "multimedia", "reels", "emision", "encuestas", "audiencia", "publicidad", "equipo", "cuenta"];
+  const requested = String(view ?? "inicio") as NewsroomView;
+  const allowed: Record<NewsroomView, boolean> = {
+    inicio: true, noticias: true, nueva: true, denuncias: true, buzon: true, multimedia: true, reels: true,
+    emision: canPublish(role), encuestas: canPublish(role), audiencia: true, publicidad: canManageAds(role),
+    equipo: role === "administrator", cuenta: !isLocalEditorialIdentity(identity.email),
+  };
+  const active: NewsroomView = valid.includes(requested) && allowed[requested] ? requested : "inicio";
+  const rows: NewsRow[] = inventory.map((article) => ({ id: article.id, title: article.title, slug: article.slug, categorySlug: article.categorySlug, status: article.status, heroImageUrl: article.heroImageUrl, updatedAt: article.updatedAt, publishedAt: article.publishedAt, isFeatured: Boolean(article.isFeatured) }));
+  const groups = buildGroups(role, isLocalEditorialIdentity(identity.email), { review: count("review"), tips: tipsNew, inbox: inbox.length });
+  const hour = Number(new Intl.DateTimeFormat("es-DO", { hour: "numeric", hour12: false, timeZone: "America/Santo_Domingo" }).format(new Date()));
+  const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
+  const firstName = identity.displayName.split(" ")[0];
+  const meta: Record<NewsroomView, [string, string]> = {
+    inicio: [`${greeting}, ${firstName}`, "Esto es lo que está pasando hoy en VD Noticias."],
+    noticias: ["Noticias", "Busca, edita, publica, retira o borra cualquier noticia."],
+    nueva: ["Escribir noticia", "Completa los campos. Abajo verás qué te falta antes de publicar."],
+    denuncias: ["Denuncias de lectores", "Lo que la gente envía desde «Envía tu denuncia», con fotos y videos."],
+    buzon: ["Mensajes", "Correcciones, réplicas y mensajes enviados desde la página de contacto."],
+    multimedia: ["Fotos y videos", "Sube aquí las fotos y videos para usarlos en las noticias."],
+    reels: ["Reels de Instagram", "Pega el enlace de un reel para mostrarlo en la portada."],
+    emision: ["TV en vivo y programas", "Señal en vivo, programación y pódcasts."],
+    encuestas: ["Encuestas", "Haz una pregunta a los lectores. Solo una encuesta activa a la vez."],
+    audiencia: ["Visitas", "Lectores reales del periódico. No cuenta robots ni a la Redacción."],
+    publicidad: ["Publicidad", "Crea campañas, sube el arte y mira cuántas personas las ven."],
+    equipo: ["Equipo", "Agrega periodistas, editores y comerciales, y decide qué puede hacer cada uno."],
+    cuenta: ["Mi cuenta", "Cambia tu contraseña."],
+  };
+  const issues = [
+    qualityAlerts ? `${qualityAlerts} ${qualityAlerts === 1 ? "noticia publicada está incompleta" : "noticias publicadas están incompletas"} (falta foto, resumen o texto)` : "",
+    duplicateGroups ? `${duplicateGroups} ${duplicateGroups === 1 ? "titular está repetido" : "titulares están repetidos"}` : "",
+    seoMissing ? `${seoMissing} ${seoMissing === 1 ? "noticia no tiene" : "noticias no tienen"} descripción para Google` : "",
+  ].filter(Boolean);
+
+  let body: React.ReactNode = null;
+  if (active === "inicio") {
+    body = (
+      <>
+        <div className="rd-quick">
+          <a href="/redaccion?v=nueva" className="rd-quick-main"><Icon name="nueva" size={26} /><b>Escribir noticia</b><small>Titular, texto, foto y publicar</small></a>
+          <a href="/redaccion?v=multimedia"><Icon name="multimedia" size={26} /><b>Subir fotos o videos</b><small>A la biblioteca del periódico</small></a>
+          <a href="/redaccion?v=denuncias"><Icon name="denuncias" size={26} /><b>Ver denuncias</b><small>{tipsNew ? `${tipsNew} ${tipsNew === 1 ? "nueva" : "nuevas"} sin revisar` : "No hay nuevas"}</small></a>
         </div>
-      </aside>
-      <section className="newsroom-main">
-        <header>
-          <div>
-            <span>SALA DE REDACCIÓN</span>
-            <h1>Buenos días, {identity.displayName.split(" ")[0]}</h1>
-            <p>Este es el pulso editorial de VD Noticias.</p>
-          </div>
-          <a href="/" target="_blank">
-            Ver periódico ↗
-          </a>
-        </header>
-        <div className="dashboard-cards" id="panel">
-          <article>
-            <span>Borradores</span>
-            <b>{count("draft")}</b>
-            <small>En preparación</small>
-          </article>
-          <article>
-            <span>En revisión</span>
-            <b>{count("review")}</b>
-            <small>Pendientes del editor</small>
-          </article>
-          <article>
-            <span>Publicadas</span>
-            <b>{count("published")}</b>
-            <small>Noticias activas</small>
-          </article>
-          <article>
-            <span>Multimedia</span>
-            <b>{mediaCount[0]?.count ?? 0}</b>
-            <small>Archivos disponibles</small>
-          </article>
-          <article>
-            <span>Programas</span>
-            <b>{programCount[0]?.count ?? 0}</b>
-            <small>TV y pódcasts</small>
-          </article>
-          <article>
-            <span>Campañas</span>
-            <b>{campaignCount[0]?.count ?? 0}</b>
-            <small>Publicidad registrada</small>
-          </article>
+        <div className="rd-stats">
+          <a href="/redaccion?v=noticias"><span>Publicadas</span><b>{count("published")}</b></a>
+          <a href="/redaccion?v=noticias"><span>Borradores</span><b>{count("draft")}</b></a>
+          <a href="/redaccion?v=noticias"><span>Esperando revisión</span><b>{count("review")}</b></a>
+          <a href="/redaccion?v=audiencia"><span>Visitas hoy</span><b>{audience.today.toLocaleString("es-DO")}</b></a>
         </div>
-        <section className="content-panel agent-console" id="agentes">
-          <div className="panel-heading">
-            <div>
-              <span>CONTROL AUTOMÁTICO + DECISIÓN HUMANA</span>
-              <h2>Agentes editoriales y GEO</h2>
-            </div>
-            <p>Auditoría sobre {publishedInventory.length} publicaciones</p>
-          </div>
-          <div className="agent-console-grid">
-            <article className={qualityAlerts ? "needs-attention" : "healthy"}>
-              <span>AGENTE DE CALIDAD</span>
-              <b>{qualityAlerts}</b>
-              <p>Artículos con bloqueos de extensión, resumen o atribución.</p>
-            </article>
-            <article
-              className={duplicateGroups ? "needs-attention" : "healthy"}
-            >
-              <span>AGENTE CANÓNICO</span>
-              <b>{duplicateGroups}</b>
-              <p>
-                Grupos duplicados; el sitio redirige automáticamente a una sola
-                URL.
-              </p>
-            </article>
-            <article className={seoMissing ? "needs-attention" : "healthy"}>
-              <span>AGENTE GEO / SEO</span>
-              <b>{seoMissing}</b>
-              <p>
-                Publicaciones sin título o descripción específica para
-                buscadores.
-              </p>
-            </article>
-          </div>
-          <small>
-            Estos controles detectan riesgos técnicos; solo un editor o
-            administrador puede aprobar la publicación.
-          </small>
-        </section>
-        <section className="editor-panel" id="nueva">
-          <div className="panel-heading">
-            <div>
-              <span>NUEVA PUBLICACIÓN</span>
-              <h2>Redactar noticia</h2>
-            </div>
-            <p>Se guardará el autor y cada versión.</p>
-          </div>
-          <ArticleEditor canPublish={canPublish(user.role)} />
-        </section>
-        <section className="content-panel" id="contenido">
-          <div className="panel-heading">
-            <div>
-              <span>FLUJO EDITORIAL</span>
-              <h2>Contenido reciente</h2>
-            </div>
-            <p>{userCount[0]?.count ?? 1} miembros activos</p>
-          </div>
-          {recent.length === 0 ? (
-            <div className="empty-state">
-              <b>Aún no hay noticias creadas</b>
-              <p>
-                La primera noticia que guardes aparecerá aquí con su estado.
-              </p>
-            </div>
-          ) : (
-            <div className="content-table">
-              <div className="table-head">
-                <span>Titular</span>
-                <span>Sección</span>
-                <span>Estado</span>
-                <span>Actualización</span>
-              </div>
-              {recent.map((article) => (
-                <article key={article.id}>
-                  <div>
-                  <b><a href={`/redaccion/editar/${article.id}`}>{article.title}</a></b>
-                    <small>{article.authorEmail}</small>
-                  </div>
-                  <span>{article.categorySlug}</span>
-                  <span className={`status ${article.status}`}>
-                    {article.status}
-                  </span>
-                  <span>
-                    {new Date(article.updatedAt).toLocaleDateString("es-DO")}
-                  </span>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-        <section className="content-panel" id="denuncias">
-          <div className="panel-heading">
-            <div>
-              <span>LECTORES</span>
-              <h2>Denuncias</h2>
-            </div>
-            <p>Lo que envían los lectores desde «Envía tu denuncia», con fotos y videos</p>
-          </div>
-          <TipsManager />
-        </section>
-        <section className="content-panel" id="buzon">
-          <div className="panel-heading">
-            <div>
-              <span>CONTACTO PÚBLICO</span>
-              <h2>Buzón de redacción</h2>
-            </div>
-            <p>{inbox.length} mensajes recientes</p>
-          </div>
-          {inbox.length ? (
-            <div className="newsroom-inbox">
-              {inbox.map((message) => (
-                <article key={message.id}>
-                  <div>
-                    <span>{message.topic}</span>
-                    <b>{message.name}</b>
-                    <a href={`mailto:${message.email}`}>{message.email}</a>
-                  </div>
-                  <p>{message.message}</p>
-                  <time>
-                    {new Date(message.createdAt).toLocaleString("es-DO")}
-                  </time>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-state">
-              <b>No hay mensajes todavía</b>
-              <p>
-                Las correcciones, réplicas y denuncias enviadas desde la web
-                aparecerán aquí.
-              </p>
-            </div>
-          )}
-        </section>
-        <section className="content-panel" id="multimedia">
-          <div className="panel-heading">
-            <div>
-              <span>BIBLIOTECA VD</span>
-              <h2>Multimedia</h2>
-            </div>
-            <p>Imágenes, videos, audios y documentos</p>
-          </div>
-          <MediaLibrary />
-        </section>
-        <section className="content-panel" id="reels">
-          <div className="panel-heading">
-            <div>
-              <span>VD REELS</span>
-              <h2>Reels de Instagram</h2>
-            </div>
-            <p>Pega el enlace del reel para mostrarlo en la portada y en la página Reels. Los videos normales se suben en Multimedia.</p>
-          </div>
-          <ReelsManager />
-        </section>
-        {canPublish(user.role) && (
-          <section className="content-panel" id="emision">
-            <div className="panel-heading">
-              <div>
-                <span>VD MEDIA CENTER</span>
-                <h2>Emisión y programación</h2>
-              </div>
-              <p>Señal en vivo, programas y pódcasts</p>
-            </div>
-            <BroadcastManager />
+        <div className="rd-columns">
+          <section className="rd-card">
+            <header><h2>Últimas noticias</h2><a href="/redaccion?v=noticias">Ver todas →</a></header>
+            <NewsList initial={rows} canPublish={canPublish(role)} compact />
           </section>
-        )}
-        {canPublish(user.role) && (
-          <section className="content-panel" id="encuestas">
-            <div className="panel-heading">
-              <div>
-                <span>ENCUESTAS</span>
-                <h2>Pregunta a los lectores</h2>
-              </div>
-              <p>Una encuesta activa a la vez · un voto por persona</p>
+          <section className="rd-card">
+            <header><h2>Pendientes</h2></header>
+            <ul className="rd-todo">
+              {tipsNew > 0 && <li><a href="/redaccion?v=denuncias"><b>{tipsNew}</b> {tipsNew === 1 ? "denuncia nueva" : "denuncias nuevas"} de lectores</a></li>}
+              {count("review") > 0 && <li><a href="/redaccion?v=noticias"><b>{count("review")}</b> {count("review") === 1 ? "noticia espera" : "noticias esperan"} tu revisión</a></li>}
+              {inbox.length > 0 && <li><a href="/redaccion?v=buzon"><b>{inbox.length}</b> {inbox.length === 1 ? "mensaje" : "mensajes"} en el buzón</a></li>}
+              {issues.map((issue) => <li key={issue} className="is-warning"><a href="/redaccion?v=noticias">{issue}</a></li>)}
+              {!tipsNew && !count("review") && !inbox.length && !issues.length && <li className="is-ok">Todo al día. No hay nada pendiente.</li>}
+            </ul>
+            <div className="rd-mini-audience">
+              <span>Visitas</span>
+              <div><small>Hoy</small><b>{audience.today.toLocaleString("es-DO")}</b></div>
+              <div><small>7 días</small><b>{audience.week.toLocaleString("es-DO")}</b></div>
+              <div><small>30 días</small><b>{audience.month.toLocaleString("es-DO")}</b></div>
             </div>
-            <PollManager />
           </section>
-        )}
-        <section className="content-panel" id="audiencia">
-          <div className="panel-heading">
-            <div>
-              <span>AUDIENCIA</span>
-              <h2>Visitas del periódico</h2>
-            </div>
-            <p>Lectores reales; no cuenta robots ni la Redacción</p>
+        </div>
+      </>
+    );
+  } else if (active === "noticias") {
+    body = <section className="rd-card rd-card--flush"><NewsList initial={rows} canPublish={canPublish(role)} /></section>;
+  } else if (active === "nueva") {
+    body = <section className="rd-card rd-card--editor editor-panel"><ArticleEditor canPublish={canPublish(role)} /></section>;
+  } else if (active === "denuncias") {
+    body = <section className="rd-card content-panel"><TipsManager /></section>;
+  } else if (active === "buzon") {
+    body = (
+      <section className="rd-card content-panel">
+        {inbox.length ? (
+          <div className="newsroom-inbox">
+            {inbox.map((message) => (
+              <article key={message.id}>
+                <div><span>{message.topic}</span><b>{message.name}</b><a href={`mailto:${message.email}`}>{message.email}</a></div>
+                <p>{message.message}</p>
+                <time>{new Date(message.createdAt).toLocaleString("es-DO")}</time>
+              </article>
+            ))}
           </div>
-          <div className="audience-kpis">
-            <div><span>Hoy</span><b>{audience.today.toLocaleString("es-DO")}</b></div>
-            <div><span>Últimos 7 días</span><b>{audience.week.toLocaleString("es-DO")}</b></div>
-            <div><span>Últimos 30 días</span><b>{audience.month.toLocaleString("es-DO")}</b></div>
-          </div>
-          <div className="audience-chart" aria-label="Visitas por día, últimas dos semanas">
-            {audience.daily.map((point) => {
-              const max = Math.max(1, ...audience.daily.map((item) => item.views));
-              return <div key={point.day} title={`${point.day}: ${point.views} visitas`}><small>{point.views}</small><i style={{ height: `${Math.round((point.views / max) * 100)}%` }} />{point.day.slice(8)}</div>;
-            })}
-          </div>
-          <div className="audience-top">
-            <div><h3>Noticias más leídas · 7 días</h3>{audience.topArticles.length ? <ol>{audience.topArticles.map((item) => <li key={item.slug}><a href={`/noticia/${item.slug}`} target="_blank" rel="noreferrer">{item.title}</a><span>{Number(item.views).toLocaleString("es-DO")}</span></li>)}</ol> : <p>Aún no hay visitas registradas.</p>}</div>
-            <div><h3>Portada y secciones</h3>{audience.topSections.length ? <ol>{audience.topSections.map((item) => <li key={item.path}>{item.path === "/" ? "Portada" : item.path}<span>{Number(item.views).toLocaleString("es-DO")}</span></li>)}</ol> : <p>Aún no hay visitas registradas.</p>}</div>
-          </div>
-        </section>
-        {canManageAds(user.role) && (
-          <section className="content-panel" id="publicidad">
-            <div className="panel-heading">
-              <div>
-                <span>GESTIÓN COMERCIAL</span>
-                <h2>Nueva campaña</h2>
-              </div>
-              <p>Posición, periodo y cliente</p>
-            </div>
-            <CampaignManager />
-          </section>
-        )}
-        {user.role === "administrator" && (
-          <section className="content-panel" id="equipo">
-            <div className="panel-heading">
-              <div>
-                <span>PERMISOS</span>
-                <h2>Agregar al equipo</h2>
-              </div>
-              <p>Periodistas, editores y comerciales</p>
-            </div>
-            <TeamManager />
-          </section>
-        )}
-        {!isLocalEditorialIdentity(identity.email) && (
-          <section className="content-panel" id="mi-cuenta">
-            <div className="panel-heading">
-              <div>
-                <span>SEGURIDAD</span>
-                <h2>Mi cuenta</h2>
-              </div>
-              <p>Cambia la contraseña que te dio el administrador</p>
-            </div>
-            <PasswordChanger />
-          </section>
-        )}
+        ) : <div className="rd-empty"><b>No hay mensajes todavía</b><p>Cuando alguien escriba desde la página de contacto, lo verás aquí.</p></div>}
       </section>
-    </main>
+    );
+  } else if (active === "multimedia") {
+    body = <section className="rd-card content-panel"><MediaLibrary /></section>;
+  } else if (active === "reels") {
+    body = <section className="rd-card content-panel"><ReelsManager /></section>;
+  } else if (active === "emision") {
+    body = <section className="rd-card content-panel"><BroadcastManager /></section>;
+  } else if (active === "encuestas") {
+    body = <section className="rd-card content-panel"><PollManager /></section>;
+  } else if (active === "audiencia") {
+    body = (
+      <section className="rd-card content-panel">
+        <div className="audience-kpis">
+          <div><span>Hoy</span><b>{audience.today.toLocaleString("es-DO")}</b></div>
+          <div><span>Últimos 7 días</span><b>{audience.week.toLocaleString("es-DO")}</b></div>
+          <div><span>Últimos 30 días</span><b>{audience.month.toLocaleString("es-DO")}</b></div>
+        </div>
+        <div className="audience-chart" aria-label="Visitas por día, últimas dos semanas">
+          {audience.daily.map((point) => {
+            const max = Math.max(1, ...audience.daily.map((item) => item.views));
+            return <div key={point.day} title={`${point.day}: ${point.views} visitas`}><small>{point.views}</small><i style={{ height: `${Math.round((point.views / max) * 100)}%` }} />{point.day.slice(8)}</div>;
+          })}
+        </div>
+        <div className="audience-top">
+          <div><h3>Noticias más leídas · 7 días</h3>{audience.topArticles.length ? <ol>{audience.topArticles.map((item) => <li key={item.slug}><a href={`/noticia/${item.slug}`} target="_blank" rel="noreferrer">{item.title}</a><span>{Number(item.views).toLocaleString("es-DO")}</span></li>)}</ol> : <p>Aún no hay visitas registradas.</p>}</div>
+          <div><h3>Portada y secciones</h3>{audience.topSections.length ? <ol>{audience.topSections.map((item) => <li key={item.path}>{item.path === "/" ? "Portada" : item.path}<span>{Number(item.views).toLocaleString("es-DO")}</span></li>)}</ol> : <p>Aún no hay visitas registradas.</p>}</div>
+        </div>
+      </section>
+    );
+  } else if (active === "publicidad") {
+    body = <section className="rd-card content-panel"><CampaignManager /></section>;
+  } else if (active === "equipo") {
+    body = <section className="rd-card content-panel"><p className="rd-note">{userCount[0]?.count ?? 1} personas activas en el equipo.</p><TeamManager /></section>;
+  } else if (active === "cuenta") {
+    body = <section className="rd-card content-panel"><PasswordChanger /></section>;
+  }
+
+  return (
+    <Shell
+      active={active}
+      displayName={identity.displayName}
+      roleLabel={ROLE_LABELS[role] ?? role}
+      isLocal={isLocalEditorialIdentity(identity.email)}
+      groups={groups}
+      title={meta[active][0]}
+      subtitle={meta[active][1]}
+      actions={active === "noticias" ? <a className="rd-btn" href="/redaccion?v=nueva"><Icon name="nueva" size={16} /> Nueva noticia</a> : undefined}
+    >
+      {body}
+    </Shell>
   );
 }
 
-export default function NewsroomPage() {
-  return <Newsroom />;
+export default async function NewsroomPage({ searchParams }: { searchParams: Promise<{ v?: string }> }) {
+  const { v } = await searchParams;
+  return <Newsroom view={v} />;
 }
