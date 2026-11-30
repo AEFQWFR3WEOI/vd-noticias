@@ -13,6 +13,7 @@ type Layout = "impacto" | "clasico" | "duelo";
 type Tint = "rojo" | "azul" | "natural";
 
 type Source = { img: HTMLImageElement; cut: HTMLCanvasElement | null; name: string };
+type LibraryTarget = { setter: (s: Source | null) => void; cut: boolean; label: string };
 
 const SECTIONS: Record<string, string> = {
   nacionales: "NACIONALES", politica: "POLÍTICA", economia: "ECONOMÍA", mundo: "MUNDO", deportes: "DEPORTES",
@@ -300,6 +301,7 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [fontTick, setFontTick] = useState(0);
+  const [library, setLibrary] = useState<{ target: LibraryTarget; items: { id: number; filename: string; url: string }[] | null } | null>(null);
 
   useEffect(() => {
     loadImage("/vd-logo-header.png").then(setLogoImg).catch(() => setLogoImg(null));
@@ -319,9 +321,22 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
     event.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) { setStatus("Ese archivo no es una imagen."); return; }
+    await applyImage(() => fileToImage(file), file.name, setter, cut);
+  }
+
+  async function openLibrary(target: LibraryTarget) {
+    setLibrary({ target, items: null });
     try {
-      const img = await fileToImage(file);
-      const source: Source = { img, cut: null, name: file.name };
+      const response = await fetch("/api/media");
+      const result = (await response.json()) as { assets?: { id: number; filename: string; url: string; kind: string }[] };
+      setLibrary({ target, items: (result.assets ?? []).filter((asset) => asset.kind === "image" && !asset.filename.startsWith("portada-")) });
+    } catch { setLibrary(null); setStatus("No se pudo abrir Fotos y videos."); }
+  }
+
+  async function applyImage(load: () => Promise<HTMLImageElement>, name: string, setter: (s: Source | null) => void, cut: boolean) {
+    try {
+      const img = await load();
+      const source: Source = { img, cut: null, name };
       setter(source);
       if (cut) {
         setBusy(true);
@@ -364,6 +379,7 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
   }
 
   const slot = (label: string, help: string, value: Source | null, setter: (s: Source | null) => void, cut: boolean) => (
+    <div className="cm-slot-wrap">
     <div className={`cm-slot${value ? " has-file" : ""}`}>
       <label>
         <span className="cm-thumb">{value ? <img src={value.img.src} alt="" /> : "+"}</span>
@@ -371,6 +387,8 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
         <input type="file" accept="image/*" onChange={(event) => void pick(event, setter, cut)} disabled={busy} />
       </label>
       {value && <button type="button" onClick={() => setter(null)} aria-label={`Quitar ${label}`}>×</button>}
+    </div>
+    <button type="button" className="cm-from-library" onClick={() => void openLibrary({ setter, cut, label })} disabled={busy}>o elegir de Fotos y videos</button>
     </div>
   );
 
@@ -424,6 +442,22 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
         </div>
         <p className="cm-note">Usa solo fotos propias, oficiales (con su crédito) o de agencias con licencia.</p>
       </div>
+      {library && (
+        <div className="cm-library" role="dialog" aria-label="Elegir de Fotos y videos">
+          <div className="cm-library-box">
+            <header><b>Elegir: {library.target.label}</b><button type="button" onClick={() => setLibrary(null)} aria-label="Cerrar">×</button></header>
+            {library.items === null ? <p>Cargando fotos…</p> : library.items.length === 0 ? <p>No hay fotos en la biblioteca todavía.</p> : (
+              <div className="cm-library-grid">
+                {library.items.map((item) => (
+                  <button key={item.id} type="button" title={item.filename} onClick={() => { const target = library.target; setLibrary(null); void applyImage(() => loadImage(item.url), item.filename, target.setter, target.cut); }}>
+                    <img src={item.url} alt={item.filename} loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

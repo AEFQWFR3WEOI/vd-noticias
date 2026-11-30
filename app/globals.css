@@ -4142,3 +4142,14 @@ a.kicker:hover { color: var(--red) !important; }
   .cover-modal { padding: 0; }
   .cover-modal-box { max-height: 100vh; border-radius: 0; }
 }
+.cm-slot-wrap { display: flex; flex-direction: column; gap: 3px; }
+.cm-from-library { align-self: flex-start; border: 0 !important; background: none; color: #0037d6; font-size: 13px !important; font-weight: 600; padding: 2px 4px; cursor: pointer; }
+.cm-from-library:hover { text-decoration: underline; }
+.cm-library { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 20px; background: rgba(3,10,30,.55); }
+.cm-library-box { width: min(900px, 100%); max-height: 80vh; overflow: auto; padding: 18px; border-radius: 14px; background: #fff; }
+.cm-library-box header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 17px; }
+.cm-library-box header button { width: 34px; height: 34px; border: 0; border-radius: 50%; background: #eef1f6; font-size: 20px; cursor: pointer; }
+.cm-library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.cm-library-grid button { padding: 0; border: 2px solid transparent; border-radius: 9px; overflow: hidden; cursor: pointer; background: #e7ecf4; aspect-ratio: 4 / 3; }
+.cm-library-grid button:hover { border-color: #0037d6; }
+.cm-library-grid img { width: 100%; height: 100%; object-fit: cover; }
