@@ -4084,3 +4084,11 @@ a.kicker:hover { color: var(--red) !important; }
 
 .rd-btn--star { background: #fff6dc; color: #8a5a00 !important; border-color: #f1d27c; }
 .rd-btn--star:hover { background: #ffefc2; filter: none; }
+
+/* Video principal de la noticia: mismo ancho que la foto, sin franja de texto */
+.pro-article .article-hero-media.video { max-width: 860px; margin-left: 0; margin-right: auto; padding: 0; border-radius: 10px; overflow: hidden; background: #000; box-shadow: 0 10px 28px rgba(2, 12, 40, .18); }
+.pro-article .article-hero-media.video > .editorial-media-element { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 70vh; object-fit: contain; background: #000; }
+.pro-article .article-hero-media figcaption { display: none; }
+@media (max-width: 900px) {
+  .pro-article .article-hero-media.video { max-width: none; border-radius: 0; margin-left: -14px; margin-right: -14px; }
+}
