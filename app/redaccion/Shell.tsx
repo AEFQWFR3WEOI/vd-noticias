@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import { canManageAds, canPublish, type EditorialRole } from "../lib/editorial-auth";
 
 export type NewsroomView =
-  | "inicio" | "noticias" | "nueva" | "denuncias" | "buzon" | "multimedia" | "reels"
+  | "inicio" | "noticias" | "nueva" | "portadas" | "denuncias" | "buzon" | "multimedia" | "reels"
   | "emision" | "encuestas" | "audiencia" | "publicidad" | "equipo" | "cuenta";
 
 const ICONS: Record<string, ReactNode> = {
   inicio: <path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5" />,
+  portadas: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="16.5" cy="9" r="2.5" /><path d="M3 17l5-5 4 4M7 20l6-6" /></>,
   nueva: <><path d="M12 5v14M5 12h14" /></>,
   noticias: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 9h8M8 13h8M8 17h5" /></>,
   denuncias: <><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></>,
@@ -50,7 +51,7 @@ export function buildGroups(role: EditorialRole, isLocal: boolean, badges: { rev
   return [
     { title: "", items: [{ view: "inicio" as const, label: "Inicio" }, { view: "noticias" as const, label: "Noticias", badge: badges.review || undefined }] },
     { title: "Lectores", items: [{ view: "denuncias" as const, label: "Denuncias", badge: badges.tips || undefined }, { view: "buzon" as const, label: "Mensajes", badge: badges.inbox || undefined }, { view: "encuestas" as const, label: "Encuestas", show: canPublish(role) }] },
-    { title: "Contenido", items: [{ view: "multimedia" as const, label: "Fotos y videos" }, { view: "reels" as const, label: "Reels de Instagram" }, { view: "emision" as const, label: "TV en vivo y programas", show: canPublish(role) }] },
+    { title: "Contenido", items: [{ view: "portadas" as const, label: "Creador de portadas" }, { view: "multimedia" as const, label: "Fotos y videos" }, { view: "reels" as const, label: "Reels de Instagram" }, { view: "emision" as const, label: "TV en vivo y programas", show: canPublish(role) }] },
     { title: "Negocio", items: [{ view: "audiencia" as const, label: "Visitas" }, { view: "publicidad" as const, label: "Publicidad", show: canManageAds(role) }] },
     { title: "Ajustes", items: [{ view: "equipo" as const, label: "Equipo", show: role === "administrator" }, { view: "cuenta" as const, label: "Mi cuenta", show: !isLocal }] },
   ];
