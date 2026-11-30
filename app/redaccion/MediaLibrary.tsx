@@ -87,6 +87,15 @@ export default function MediaLibrary() {
     }
   }
 
+  async function deleteAsset(asset: MediaAsset) {
+    if (!window.confirm(`¿Borrar "${asset.filename}"? Esta acción no se puede deshacer y la imagen dejará de verse en las noticias que la usen.`)) return;
+    const response = await fetch(`/api/media/${asset.id}`, { method: "DELETE" });
+    const result = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) { setMessage(result.error ?? "No se pudo borrar el archivo"); return; }
+    setAssets((current) => current.filter((item) => item.id !== asset.id));
+    setMessage("Archivo borrado");
+  }
+
   function selectForArticle(asset: MediaAsset) {
     const mediaUrl = document.querySelector<HTMLInputElement>('#nueva input[name="mediaUrl"]');
     const mediaDescription = document.querySelector<HTMLInputElement>('#nueva input[name="imageAlt"]');
@@ -123,7 +132,7 @@ export default function MediaLibrary() {
         <article key={asset.id}>
           <div className="media-preview"><MediaPreview asset={asset} /><span>{asset.kind === "image" ? "IMAGEN" : asset.kind === "video" ? "VIDEO" : asset.kind === "audio" ? "AUDIO" : "PDF"}</span></div>
           <div className="media-card-info"><b title={asset.filename}>{asset.filename}</b><small>{formatBytes(asset.size)} · {new Date(asset.createdAt).toLocaleDateString("es-DO")}</small></div>
-          <div className="media-card-actions"><button type="button" onClick={() => selectForArticle(asset)}>Usar en noticia</button><button type="button" onClick={() => void copyUrl(asset)}>Copiar enlace</button><a href={asset.url} target="_blank" rel="noreferrer">Abrir ↗</a></div>
+          <div className="media-card-actions"><button type="button" onClick={() => selectForArticle(asset)}>Usar en noticia</button><button type="button" onClick={() => void copyUrl(asset)}>Copiar enlace</button><a href={asset.url} target="_blank" rel="noreferrer">Abrir ↗</a><button type="button" className="media-delete" onClick={() => void deleteAsset(asset)}>Borrar</button></div>
         </article>
       ))}</div>}
     </div>

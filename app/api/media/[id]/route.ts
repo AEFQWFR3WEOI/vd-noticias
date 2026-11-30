@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
 import { getDbReady } from "../../../../db";
-import { mediaAssets } from "../../../../db/schema";
+import { auditLog, mediaAssets } from "../../../../db/schema";
+import { canPublish, getEditorialUser } from "../../../lib/editorial-auth";
 
 type StoredObject = { body: ReadableStream; httpMetadata?: { contentType?: string }; etag?: string };
-type Bucket = { get(key: string, options?: { range?: { offset: number; length: number } }): Promise<StoredObject | null> };
+type Bucket = { delete?(key: string): Promise<void>; get(key: string, options?: { range?: { offset: number; length: number } }): Promise<StoredObject | null> };
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
@@ -36,4 +37,25 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     ...(range ? { "content-range": `bytes ${range.start}-${range.end}/${asset.size}` } : {}),
     ...(object.etag ? { etag: object.etag } : {}),
   } });
+}
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await getEditorialUser();
+    if (!user) return Response.json({ error: "Acceso no autorizado" }, { status: 401 });
+    if (!canPublish(user.role)) return Response.json({ error: "Solo editores y administradores pueden borrar archivos" }, { status: 403 });
+    const id = Number((await params).id);
+    if (!Number.isInteger(id)) return Response.json({ error: "Identificador inválido" }, { status: 400 });
+    const db = await getDbReady();
+    const [asset] = await db.select().from(mediaAssets).where(eq(mediaAssets.id, id)).limit(1);
+    if (!asset) return Response.json({ error: "Archivo no encontrado" }, { status: 404 });
+    const { env } = await import("cloudflare:workers");
+    const bucket = (env as unknown as { BUCKET?: Bucket }).BUCKET;
+    await bucket?.delete?.(asset.objectKey);
+    await db.delete(mediaAssets).where(eq(mediaAssets.id, id));
+    await db.insert(auditLog).values({ actorEmail: user.email, action: "media.deleted", entityType: "media", entityId: String(id), detail: asset.filename });
+    return Response.json({ deleted: true });
+  } catch (error) {
+    return Response.json({ error: error instanceof Error ? error.message : "No se pudo borrar el archivo" }, { status: 500 });
+  }
 }
