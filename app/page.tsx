@@ -71,7 +71,10 @@ export default async function Home() {
   ]);
   const [middleAd, mostRead] = await Promise.all([getActiveAds(["homepage-middle"]).then((ads) => ads["homepage-middle"]), getMostRead(7, 5)]);
   const activePoll = await getActivePoll();
-  const lead = published.find((article) => article.isFeatured) || published[0];
+  // Principal: la destacada más reciente de las últimas 24 horas; si no hay, la noticia más reciente.
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const publishedTime = (value: string | null | undefined) => { const t = Date.parse(value ? (value.includes("T") ? value : `${value.replace(" ", "T")}Z`) : ""); return Number.isNaN(t) ? 0 : t; };
+  const lead = published.find((article) => article.isFeatured && publishedTime(article.publishedAt) >= dayAgo) || published[0];
   const secondary = published.filter((article) => article.slug !== lead?.slug).slice(0, 4);
   const breaking = published.find((article) => article.isBreaking) || lead;
   const toHomeStory = (article: PublicArticle): HomeStory => ({ slug: article.slug, title: article.title, summary: article.summary, image: articleImage(article), publishedAt: article.publishedAt });
