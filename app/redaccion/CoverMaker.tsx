@@ -157,56 +157,12 @@ function cutout(ctx: CanvasRenderingContext2D, d: HTMLCanvasElement, anchorX: nu
   ctx.drawImage(d, x, y, w, h);
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    const test = line ? `${line} ${word}` : word;
-    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word; } else line = test;
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
-function headlineBlock(ctx: CanvasRenderingContext2D, text: string, x: number, maxWidth: number, bottom: number): number {
-  if (!text.trim()) return bottom;
-  let fontSize = 62;
-  let lines: string[] = [];
-  do {
-    ctx.font = `${fontSize}px Anton, Impact, "Arial Black", sans-serif`;
-    lines = wrap(ctx, text.toUpperCase(), maxWidth - 36);
-    fontSize -= 4;
-  } while (lines.length > 3 && fontSize > 30);
-  const lh = (fontSize + 4) * 1.08;
-  const blockH = lines.length * lh + 30;
-  const top = bottom - blockH;
-  ctx.fillStyle = NAVY; ctx.globalAlpha = 0.92; ctx.fillRect(x, top, maxWidth, blockH); ctx.globalAlpha = 1;
-  ctx.fillStyle = RED; ctx.fillRect(x, top, 10, blockH);
-  ctx.fillStyle = "#fff"; ctx.textBaseline = "top";
-  lines.forEach((l, i) => ctx.fillText(l, x + 28, top + 15 + i * lh));
-  return top;
-}
-
 function sectionTag(ctx: CanvasRenderingContext2D, label: string, x: number, y: number) {
   if (!label) return;
   ctx.font = "900 22px Inter, Arial, sans-serif";
   const w = ctx.measureText(label).width + 34;
   ctx.fillStyle = RED; ctx.fillRect(x, y, w, 42);
   ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.fillText(label, x + 17, y + 22);
-}
-
-function quote(ctx: CanvasRenderingContext2D, text: string, x: number, bottom: number, maxWidth: number) {
-  if (!text.trim()) return;
-  ctx.font = "800 italic 28px Inter, Arial, sans-serif";
-  const lines = wrap(ctx, `“${text.replace(/^["“]|["”]$/g, "")}”`, maxWidth).slice(0, 2);
-  const y = bottom - lines.length * 46 - 8;
-  ctx.textBaseline = "top";
-  lines.forEach((l, i) => {
-    const w = ctx.measureText(l).width;
-    ctx.fillStyle = "#fff"; ctx.fillRect(x, y + i * 46, w + 24, 42);
-    ctx.fillStyle = NAVY; ctx.fillText(l, x + 12, y + i * 46 + 5);
-  });
 }
 
 function credit(ctx: CanvasRenderingContext2D, text: string) {
@@ -229,7 +185,7 @@ function logo(ctx: CanvasRenderingContext2D, img: HTMLImageElement | null) {
 
 type DrawOptions = {
   layout: Layout; tint: Tint; main: Source | null; second: Source | null; background: Source | null;
-  inset1: Source | null; inset2: Source | null; headline: string; quoteText: string; section: string; creditText: string;
+  inset1: Source | null; inset2: Source | null; section: string; creditText: string;
   subjectSize: number; subjectX: number; logoImg: HTMLImageElement | null; flip: boolean;
 };
 
@@ -240,14 +196,13 @@ function draw(ctx: CanvasRenderingContext2D, o: DrawOptions) {
 
   if (o.layout === "clasico") {
     if (bgSource) cover(ctx, bgSource, 0, 0, W, H);
-    const g = ctx.createLinearGradient(0, H * 0.35, 0, H);
-    g.addColorStop(0, "rgba(3,17,58,0)"); g.addColorStop(1, "rgba(3,17,58,.92)");
+    const g = ctx.createLinearGradient(0, H * 0.55, 0, H);
+    g.addColorStop(0, "rgba(3,17,58,0)"); g.addColorStop(1, "rgba(3,17,58,.55)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     if (o.tint !== "natural") { ctx.save(); ctx.globalAlpha = 0.25; tintLayer(ctx, o.tint, 0.6); ctx.restore(); }
-    if (o.inset1) circlePhoto(ctx, o.inset1.img, W - 150, 280, 84);
-    if (o.inset2) circlePhoto(ctx, o.inset2.img, W - 150, 480, 68, BLUE);
-    sectionTag(ctx, o.section, 40, 34);
-    headlineBlock(ctx, o.headline, 40, 820, H - 46);
+    if (o.inset1) circlePhoto(ctx, o.inset1.img, W - 160, 330, 100);
+    if (o.inset2) circlePhoto(ctx, o.inset2.img, W - 160, 545, 76, BLUE);
+    sectionTag(ctx, o.section, 34, 30);
     logo(ctx, o.logoImg);
     credit(ctx, o.creditText);
     return;
@@ -281,11 +236,10 @@ function draw(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     drawSide(left, W * 0.26, false);
     drawSide(right, W * 0.74, o.flip);
     if ((left && !left.cut) || (right && !right.cut)) stripe();
-    ctx.font = "88px Anton, Impact, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.lineWidth = 10; ctx.strokeStyle = NAVY; ctx.strokeText("VS", W / 2, H * 0.42); ctx.fillStyle = "#fff"; ctx.fillText("VS", W / 2, H * 0.42);
+    ctx.font = "96px Anton, Impact, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = 12; ctx.strokeStyle = NAVY; ctx.strokeText("VS", W / 2, H * 0.5); ctx.fillStyle = "#fff"; ctx.fillText("VS", W / 2, H * 0.5);
     ctx.textAlign = "left";
     sectionTag(ctx, o.section, 34, 30);
-    headlineBlock(ctx, o.headline, 34, W - 68, H - 30);
     logo(ctx, o.logoImg);
     credit(ctx, o.creditText);
     return;
@@ -312,11 +266,9 @@ function draw(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     cover(ctx, o.main.img, -290, -240, 580, 480);
     ctx.restore();
   }
-  if (o.inset1) circlePhoto(ctx, o.inset1.img, 150, 195, 88);
-  if (o.inset2) circlePhoto(ctx, o.inset2.img, o.inset1 ? 330 : 150, o.inset1 ? 255 : 195, o.inset1 ? 66 : 88, BLUE);
+  if (o.inset1) circlePhoto(ctx, o.inset1.img, 190, 250, 118);
+  if (o.inset2) circlePhoto(ctx, o.inset2.img, o.inset1 ? 300 : 190, o.inset1 ? 500 : 250, o.inset1 ? 92 : 118, BLUE);
   sectionTag(ctx, o.section, 34, 30);
-  const headTop = headlineBlock(ctx, o.headline, 34, 760, H - 30);
-  quote(ctx, o.quoteText, 40, headTop, 640);
   logo(ctx, o.logoImg);
   credit(ctx, o.creditText);
 }
@@ -338,9 +290,8 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
   const [background, setBackground] = useState<Source | null>(null);
   const [inset1, setInset1] = useState<Source | null>(null);
   const [inset2, setInset2] = useState<Source | null>(null);
-  const [headline, setHeadline] = useState(defaultHeadline.slice(0, 80));
-  const [quoteText, setQuoteText] = useState("");
-  const [section, setSection] = useState(SECTIONS[defaultSection] ?? "NACIONALES");
+  const [section, setSection] = useState("");
+  void defaultSection;
   const [creditText, setCreditText] = useState("");
   const [subjectSize, setSubjectSize] = useState(1.02);
   const [subjectX, setSubjectX] = useState(76);
@@ -358,8 +309,8 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
   const render = useCallback(() => {
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
-    draw(ctx, { layout, tint, main, second, background, inset1, inset2, headline, quoteText, section, creditText, subjectSize, subjectX, logoImg, flip });
-  }, [layout, tint, main, second, background, inset1, inset2, headline, quoteText, section, creditText, subjectSize, subjectX, logoImg, flip]);
+    draw(ctx, { layout, tint, main, second, background, inset1, inset2, section, creditText, subjectSize, subjectX, logoImg, flip });
+  }, [layout, tint, main, second, background, inset1, inset2, section, creditText, subjectSize, subjectX, logoImg, flip]);
 
   useEffect(() => { render(); }, [render, fontTick]);
 
@@ -396,8 +347,8 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
     try {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
       if (!blob) throw new Error("No se pudo crear la imagen");
-      const slug = (headline || "portada").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "portada";
-      const asset = await uploadMediaFile(new File([blob], `portada-${slug}.jpg`, { type: "image/jpeg" }), headline || "Portada VD Noticias", (p) => setStatus(`Subiendo… ${p}%`));
+      const slug = (defaultHeadline || "portada").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40) || "portada";
+      const asset = await uploadMediaFile(new File([blob], `portada-${slug}.jpg`, { type: "image/jpeg" }), defaultHeadline || "Portada VD Noticias", (p) => setStatus(`Subiendo… ${p}%`));
       setStatus("Portada guardada en Fotos y videos.");
       onDone?.(asset.url);
     } catch (error) {
@@ -427,13 +378,13 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
     <div className="cm" onKeyDown={(event) => { if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") event.preventDefault(); }}>
       <div className="cm-preview">
         <canvas ref={canvasRef} width={W} height={H} aria-label="Vista previa de la portada" />
-        {!main && !background && <div className="cm-placeholder"><b>Sube la foto principal</b><span>La portada se arma sola mientras completas los campos</span></div>}
+        {!main && !background && <div className="cm-placeholder"><b>Sube la foto principal</b><span>La portada se arma sola mientras subes las fotos</span></div>}
       </div>
       <div className="cm-panel">
         <div className="cm-group">
           <span className="cm-label">1. Estilo</span>
           <div className="cm-choices">
-            {([["impacto", "Impacto", "Persona recortada + círculos"], ["clasico", "Clásico", "Foto completa + titular"], ["duelo", "Duelo", "Dos personas cara a cara"]] as const).map(([value, name, hint]) => (
+            {([["impacto", "Impacto", "Persona recortada + círculos"], ["clasico", "Foto completa", "Foto con color y círculos"], ["duelo", "Duelo", "Dos personas cara a cara"]] as const).map(([value, name, hint]) => (
               <button key={value} type="button" className={layout === value ? "is-active" : ""} onClick={() => setLayout(value)}><b>{name}</b><small>{hint}</small></button>
             ))}
           </div>
@@ -459,11 +410,9 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
           )}
         </div>
         <div className="cm-group">
-          <span className="cm-label">3. Textos</span>
-          <label>Titular corto en la portada<input value={headline} maxLength={80} onChange={(event) => setHeadline(event.target.value)} placeholder="Ej.: Leonel encabeza la Gran Marcha" /></label>
-          {layout === "impacto" && <label>Frase entre comillas (opcional)<input value={quoteText} maxLength={90} onChange={(event) => setQuoteText(event.target.value)} placeholder="Ej.: Hoy ha marchado el pueblo" /></label>}
+          <span className="cm-label">3. Detalles</span>
           <div className="cm-row">
-            <label>Sección<select value={section} onChange={(event) => setSection(event.target.value)}><option value="">Sin etiqueta</option>{[...new Set([...Object.values(SECTIONS), "ÚLTIMA HORA", "EXCLUSIVA", "EN VIVO"])].map((value) => <option key={value}>{value}</option>)}</select></label>
+            <label>Etiqueta (opcional)<select value={section} onChange={(event) => setSection(event.target.value)}><option value="">Sin etiqueta</option>{[...new Set([...Object.values(SECTIONS), "ÚLTIMA HORA", "EXCLUSIVA", "EN VIVO"])].map((value) => <option key={value}>{value}</option>)}</select></label>
             <label>Crédito de la foto<input value={creditText} maxLength={60} onChange={(event) => setCreditText(event.target.value)} placeholder="Ej.: Presidencia RD" /></label>
           </div>
         </div>
