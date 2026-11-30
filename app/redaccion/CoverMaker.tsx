@@ -51,31 +51,71 @@ function ensureFonts() {
   return fontsReady;
 }
 
-// --- Quitar fondo: modelo MODNet (Apache 2.0) que corre en el navegador del editor ---
-type Segmenter = (input: string) => Promise<Array<{ toCanvas(): HTMLCanvasElement }>>;
-let segmenterPromise: Promise<Segmenter> | null = null;
+// --- Quitar fondo: MediaPipe Image Segmenter (Google, Apache 2.0), corre en el navegador ---
+const MP_VERSION = "0.10.14";
+const MP_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
+const MP_MODEL = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite";
+type MpMask = { width: number; height: number; getAsFloat32Array(): Float32Array; close(): void };
+type MpSegmenter = { segment(image: HTMLCanvasElement): { confidenceMasks?: MpMask[]; close?(): void } };
+let segmenterPromise: Promise<MpSegmenter> | null = null;
 function getSegmenter() {
   if (!segmenterPromise) {
     segmenterPromise = (async () => {
-      const url = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1";
-      const lib = (await import(/* @vite-ignore */ /* webpackIgnore: true */ url)) as { pipeline: (task: string, model: string, options?: object) => Promise<Segmenter> };
-      return lib.pipeline("background-removal", "Xenova/modnet", { dtype: "fp32" });
+      const url = `${MP_BASE}/vision_bundle.mjs`;
+      const vision = (await import(/* @vite-ignore */ /* webpackIgnore: true */ url)) as {
+        FilesetResolver: { forVisionTasks(path: string): Promise<unknown> };
+        ImageSegmenter: { createFromOptions(fileset: unknown, options: object): Promise<MpSegmenter> };
+      };
+      const fileset = await vision.FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
+      return vision.ImageSegmenter.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: MP_MODEL, delegate: "CPU" },
+        runningMode: "IMAGE",
+        outputCategoryMask: false,
+        outputConfidenceMasks: true,
+      });
     })().catch((error) => { segmenterPromise = null; throw error; });
   }
   return segmenterPromise;
 }
 
 async function removeBackground(img: HTMLImageElement): Promise<HTMLCanvasElement> {
-  const segment = await getSegmenter();
-  // Reducimos fotos enormes para que sea rápido
+  const segmenter = await getSegmenter();
   const max = 1400;
   const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
   const c = document.createElement("canvas");
   c.width = Math.round(img.naturalWidth * scale);
   c.height = Math.round(img.naturalHeight * scale);
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  const [result] = await segment(c.toDataURL("image/png"));
-  return trimCanvas(result.toCanvas());
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const result = segmenter.segment(c);
+  const masks = result.confidenceMasks ?? [];
+  if (!masks.length) throw new Error("Sin máscara");
+  const background = masks[0];
+  const values = background.getAsFloat32Array();
+  // Máscara en escala de grises a su tamaño, luego se escala con suavizado
+  const m = document.createElement("canvas");
+  m.width = background.width; m.height = background.height;
+  const mctx = m.getContext("2d")!;
+  const maskData = mctx.createImageData(m.width, m.height);
+  let person = 0;
+  for (let i = 0; i < values.length; i++) {
+    const fg = Math.min(1, Math.max(0, (1 - values[i] - 0.25) / 0.5));
+    if (fg > 0.5) person++;
+    maskData.data[i * 4 + 3] = Math.round(fg * 255);
+  }
+  mctx.putImageData(maskData, 0, 0);
+  masks.forEach((mask) => mask.close());
+  result.close?.();
+  if (person < values.length * 0.03) throw new Error("No se encontró una persona");
+  const out = document.createElement("canvas");
+  out.width = c.width; out.height = c.height;
+  const octx = out.getContext("2d")!;
+  octx.filter = "blur(1.5px)";
+  octx.drawImage(m, 0, 0, out.width, out.height);
+  octx.filter = "none";
+  octx.globalCompositeOperation = "source-in";
+  octx.drawImage(c, 0, 0);
+  return trimCanvas(out);
 }
 
 function trimCanvas(source: HTMLCanvasElement) {
@@ -346,7 +386,7 @@ export default function CoverMaker({ defaultHeadline = "", defaultSection = "nac
           setter({ ...source, cut: canvas });
           setStatus("Listo: fondo quitado.");
         } catch {
-          setStatus("No se pudo quitar el fondo de esta foto. Se usará la foto completa.");
+          setStatus("No encontré una persona en esta foto para recortarla. Se usará la foto completa en un marco.");
         } finally { setBusy(false); }
       } else setStatus("");
     } catch (error) {
