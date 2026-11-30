@@ -21,6 +21,7 @@ import {
 } from "../lib/editorial-auth";
 import { CampaignManager, PasswordChanger, PollManager, ReelsManager, TeamManager, TipsManager } from "./AdminTools";
 import ArticleEditor from "./ArticleEditor";
+import CoverMakerPage from "./CoverMakerPage";
 import { getAudienceStats } from "../lib/analytics";
 import BroadcastManager from "./BroadcastManager";
 import MediaLibrary from "./MediaLibrary";
@@ -113,10 +114,10 @@ async function Newsroom({ view }: { view?: string }) {
   ).length;
   const role = user.role;
   const tipsNew = await db.select({ count: sql<number>`count(*)` }).from(citizenTips).where(eq(citizenTips.status, "new")).then((rows) => rows[0]?.count ?? 0).catch(() => 0);
-  const valid: NewsroomView[] = ["inicio", "noticias", "nueva", "denuncias", "buzon", "multimedia", "reels", "emision", "encuestas", "audiencia", "publicidad", "equipo", "cuenta"];
+  const valid: NewsroomView[] = ["inicio", "noticias", "nueva", "portadas", "denuncias", "buzon", "multimedia", "reels", "emision", "encuestas", "audiencia", "publicidad", "equipo", "cuenta"];
   const requested = String(view ?? "inicio") as NewsroomView;
   const allowed: Record<NewsroomView, boolean> = {
-    inicio: true, noticias: true, nueva: true, denuncias: true, buzon: true, multimedia: true, reels: true,
+    inicio: true, noticias: true, nueva: true, portadas: true, denuncias: true, buzon: true, multimedia: true, reels: true,
     emision: canPublish(role), encuestas: canPublish(role), audiencia: true, publicidad: canManageAds(role),
     equipo: role === "administrator", cuenta: !isLocalEditorialIdentity(identity.email),
   };
@@ -129,6 +130,7 @@ async function Newsroom({ view }: { view?: string }) {
   const meta: Record<NewsroomView, [string, string]> = {
     inicio: [`${greeting}, ${firstName}`, "Esto es lo que está pasando hoy en VD Noticias."],
     noticias: ["Noticias", "Busca, edita, publica, retira o borra cualquier noticia."],
+    portadas: ["Creador de portadas", "Arma portadas con el estilo de VD: sube las fotos y la portada se diseña sola."],
     nueva: ["Escribir noticia", "Completa los campos. Abajo verás qué te falta antes de publicar."],
     denuncias: ["Denuncias de lectores", "Lo que la gente envía desde «Envía tu denuncia», con fotos y videos."],
     buzon: ["Mensajes", "Correcciones, réplicas y mensajes enviados desde la página de contacto."],
@@ -153,7 +155,7 @@ async function Newsroom({ view }: { view?: string }) {
       <>
         <div className="rd-quick">
           <a href="/redaccion?v=nueva" className="rd-quick-main"><Icon name="nueva" size={26} /><b>Escribir noticia</b><small>Titular, texto, foto y publicar</small></a>
-          <a href="/redaccion?v=multimedia"><Icon name="multimedia" size={26} /><b>Subir fotos o videos</b><small>A la biblioteca del periódico</small></a>
+          <a href="/redaccion?v=portadas"><Icon name="portadas" size={26} /><b>Crear portada</b><small>Con el estilo de VD Noticias</small></a>
           <a href="/redaccion?v=denuncias"><Icon name="denuncias" size={26} /><b>Ver denuncias</b><small>{tipsNew ? `${tipsNew} ${tipsNew === 1 ? "nueva" : "nuevas"} sin revisar` : "No hay nuevas"}</small></a>
         </div>
         <div className="rd-stats">
@@ -190,6 +192,8 @@ async function Newsroom({ view }: { view?: string }) {
     body = <section className="rd-card rd-card--flush"><NewsList initial={rows} canPublish={canPublish(role)} /></section>;
   } else if (active === "nueva") {
     body = <section className="rd-card rd-card--editor editor-panel"><ArticleEditor canPublish={canPublish(role)} /></section>;
+  } else if (active === "portadas") {
+    body = <section className="rd-card"><CoverMakerPage /></section>;
   } else if (active === "denuncias") {
     body = <section className="rd-card content-panel"><TipsManager /></section>;
   } else if (active === "buzon") {
