@@ -118,7 +118,7 @@ export default async function ArticlePage({ params }: Props) {
       <PageHeader />
       <article className="container article-page pro-article">
         <nav className="breadcrumbs"><a href="/">Portada</a><span>›</span><a href={`/seccion/${article.categorySlug}`}>{article.categorySlug}</a><span>›</span><b>Noticia</b></nav>
-        <div className="article-topic-row"><a className="article-category kicker" href={`/seccion/${article.categorySlug}`}>{sectionLabel(article.categorySlug)}</a><a href="/terminos#metodologia">Cómo verificamos</a></div>
+        <div className="article-topic-row"><a className="article-category kicker" href={`/seccion/${article.categorySlug}`}>{sectionLabel(article.categorySlug)}</a></div>
         <h1 className={`article-title ${titleSize}`.trim()}>{article.title}</h1>
         <p className="article-deck">{article.summary}</p>{speechEnabled && <ListenSummary slug={article.slug} />}
         <div className="article-byline"><div className="avatar article-avatar"><img src="/vd-noticias-logo.png" alt="VD Noticias" width="96" height="96" /></div><div><b><a href="/autores/redaccion-vd-noticias">{authorName}</a></b><span>Santo Domingo · Publicado <time dateTime={article.publishedAt || article.createdAt}>{formatPublishedDate(article.publishedAt || article.createdAt, true)}</time> · <i>{minutes} min de lectura</i></span>{article.updatedAt !== article.createdAt && <small>Actualizado <time dateTime={article.updatedAt}>{formatPublishedDate(article.updatedAt, true)}</time></small>}</div></div>
