@@ -82,7 +82,7 @@ export default function LatestNewsStage({ articles }: { articles: LatestStageArt
           )}
         </div>
         <div className="latest-stage-shade" aria-hidden="true" />
-        <article className="latest-stage-story" key={`story-${active.slug}`} aria-live="polite">
+        <article className={`latest-stage-story ${active.title.length > 95 ? "is-xlong" : active.title.length > 65 ? "is-long" : ""}`.trim()} key={`story-${active.slug}`} aria-live="polite">
           <div className="latest-stage-meta"><a href={`/seccion/${active.categorySlug}`}>{active.category}</a><time dateTime={active.publishedAt || undefined}>{active.time}</time></div>
           <h3><a href={`/noticia/${active.slug}`}>{active.title}</a></h3>
           <p>{active.summary}</p>
