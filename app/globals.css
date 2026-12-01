@@ -3763,7 +3763,9 @@ a.kicker:hover { color: var(--red) !important; }
 .vd-mostread header p { margin: 0; color: #6b7487; font-size: 14px; }
 .vd-mostread ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 26px; }
 .vd-mostread li a { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 10px 12px; padding: 16px 0; color: inherit; text-decoration: none; height: 100%; }
-.vd-mostread li img { grid-column: 1 / -1; grid-row: 1; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 3px; }
+.vd-mostread-media { position: relative; grid-column: 1 / -1; grid-row: 1; display: block; overflow: hidden; border-radius: 3px; background: #0b1430; }
+.vd-mostread-media .editorial-media-element { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+.vd-mostread-media.is-video::after { content: ""; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(227,16,27,.92) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M9 7l8 5-8 5z%27 fill=%27white%27/%3E%3C/svg%3E") center / 22px no-repeat; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 .vd-mostread-rank { font: 800 40px/0.9 Georgia, serif; color: #d71920; min-width: 30px; }
 .vd-mostread-copy { display: flex; flex-direction: column; gap: 5px; }
 .vd-mostread-copy em { font-style: normal; font-size: 12px; font-weight: 700; color: #6b7487; }
@@ -3778,7 +3780,8 @@ a.kicker:hover { color: var(--red) !important; }
 @media (max-width: 1000px) {
   .vd-mostread ol { grid-template-columns: 1fr; }
   .vd-mostread li a { grid-template-columns: auto minmax(0, 1fr) 96px; grid-template-rows: auto; align-items: start; border-bottom: 1px solid #e6ebf2; padding: 14px 0; }
-  .vd-mostread li img { grid-column: 3; grid-row: 1; aspect-ratio: 4 / 3; }
+  .vd-mostread-media { grid-column: 3; grid-row: 1; }
+  .vd-mostread-media .editorial-media-element { aspect-ratio: 4 / 3; }
   .vd-mostread header p { display: none; }
 }
 

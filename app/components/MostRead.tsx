@@ -1,6 +1,6 @@
-/* eslint-disable @next/next/no-img-element */
 import type { MostReadArticle } from "../lib/analytics";
 import { sectionLabel } from "../lib/section-labels";
+import EditorialMedia, { getMediaKind } from "./EditorialMedia";
 
 export default function MostRead({ articles, compact = false }: { articles: MostReadArticle[]; compact?: boolean }) {
   if (articles.length < 3) return null;
@@ -10,7 +10,7 @@ export default function MostRead({ articles, compact = false }: { articles: Most
       {articles.map((article, index) => <li key={article.slug}><a href={`/noticia/${article.slug}`}>
         <span className="vd-mostread-rank">{index + 1}</span>
         <span className="vd-mostread-copy"><em>{sectionLabel(article.categorySlug)}</em><b>{article.title}</b></span>
-        {!compact && article.heroImageUrl && <img src={article.heroImageUrl} alt="" loading="lazy" />}
+        {!compact && article.heroImageUrl && <span className={`vd-mostread-media${getMediaKind(article.heroImageUrl) === "video" ? " is-video" : ""}`}><EditorialMedia src={article.heroImageUrl} /></span>}
       </a></li>)}
     </ol>
   </section>;
