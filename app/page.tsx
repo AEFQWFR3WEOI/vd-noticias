@@ -148,7 +148,7 @@ export default async function Home() {
 
       <div className="container front-page-after-media">
         {briefing.length > 0 && <div className="smart-briefing-shell"><SmartBriefing articles={briefing} /></div>}
-        {middleAd ? <AdSlot ad={middleAd} variant="leaderboard" /> : <aside className="pro-inline-ad" aria-label="Publicidad horizontal"><span>PUBLICIDAD · SUPER BANNER 970 × 90</span><div><b>Su empresa frente a una audiencia informada</b><a href="/publicidad">Solicitar propuesta comercial</a></div></aside>}
+        {middleAd && <AdSlot ad={middleAd} variant="leaderboard" />}
       </div>
 
       <div className="container complete-newspaper"><HomeSections sections={homeSections} authors={opinionAuthors} /></div>
