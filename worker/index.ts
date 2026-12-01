@@ -32,8 +32,13 @@ const worker = {
     // www.visiondominicanatv.com → visiondominicanatv.com (una sola dirección para Google).
     // La dirección *.workers.dev de producción también lleva al dominio (las
     // vistas previas de cada rama siguen funcionando en su propia dirección).
-    if (url.hostname === "www.visiondominicanatv.com" || url.hostname === "vd-noticias.miguelitosuarez112004.workers.dev") {
+    // Todo a https://visiondominicanatv.com (sin www, sin http) para que Google
+    // muestre una sola dirección segura.
+    const isMainHost = url.hostname === "visiondominicanatv.com";
+    if (url.hostname === "www.visiondominicanatv.com" || url.hostname === "vd-noticias.miguelitosuarez112004.workers.dev" || (isMainHost && url.protocol === "http:")) {
       url.hostname = "visiondominicanatv.com";
+      url.protocol = "https:";
+      url.port = "";
       return Response.redirect(url.toString(), 301);
     }
 
@@ -48,7 +53,12 @@ const worker = {
       }, allowedWidths);
     }
 
-    return handler.fetch(request, env, ctx);
+    const response = await handler.fetch(request, env, ctx);
+    if (!isMainHost) return response;
+    // Le dice al navegador y a Google que este sitio siempre se abre con https.
+    const secured = new Response(response.body, response);
+    secured.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    return secured;
   },
 };
 
