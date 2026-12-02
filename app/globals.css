@@ -4225,3 +4225,11 @@ a.kicker:hover { color: var(--red) !important; }
 .article-avatar img { transform: none; object-fit: contain; background: #fff; }
 .pro-article .article-byline .article-avatar { width: 54px; height: 54px; flex: none; border-radius: 50%; border: 1px solid #dfe5ee; background: #fff; padding: 6px; }
 @media (max-width: 640px) { .pro-article .article-byline .article-avatar { width: 46px; height: 46px; padding: 5px; } .pro-article .article-byline { align-items: center; } }
+/* Firma de la noticia más compacta */
+.pro-article .article-byline { display: flex !important; align-items: center; gap: 10px; margin: 18px 0 22px; }
+.pro-article .article-byline .article-avatar { width: 38px !important; height: 38px !important; padding: 4px; }
+.pro-article .article-byline > div:last-child { gap: 2px; font-size: 12.5px !important; line-height: 1.35; }
+.pro-article .article-byline b { font-size: 14px !important; line-height: 1.2; }
+.pro-article .article-byline span { color: #5b6574 !important; }
+.pro-article .article-byline i { font-style: normal; color: #5b6574; }
+.pro-article .article-byline small { font-size: 11px; margin-top: 1px; color: #8a93a2; }
