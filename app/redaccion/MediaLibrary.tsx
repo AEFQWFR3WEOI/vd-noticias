@@ -54,7 +54,7 @@ export default function MediaLibrary() {
         setProgress(0);
         setMessage(`Subiendo ${index + 1} de ${files.length}: ${files[index].name}`);
         const altText = files[index].name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
-        uploaded.push(await uploadMediaFile(files[index], altText, setProgress));
+        uploaded.push(await uploadMediaFile(files[index], altText, setProgress, setMessage));
       }
       setAssets((current) => [...uploaded.reverse(), ...current]);
       setMessage(`${files.length === 1 ? "Archivo subido" : "Archivos subidos"} correctamente.`);
