@@ -1,8 +1,10 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
 import { FormEvent, useState } from "react";
 import { evaluateEditorialQuality, wordCount } from "../lib/editorial-quality";
 import { uploadMediaFile } from "./media-upload";
+import { getPoster, isVideoUrl, withPoster } from "../lib/video-poster";
 import { PROVINCES } from "../lib/provinces";
 
 export type EditableArticle = {
@@ -74,6 +76,20 @@ export default function ArticleEditor({ canPublish, article }: Props) {
         setMessage(error instanceof Error ? error.message : "No se pudo subir el archivo multimedia"); setBusy(false); return;
       }
     }
+    const posterFile = values.get("poster") as File | null;
+    if (isVideoUrl(heroImageUrl)) {
+      let poster = getPoster(String(values.get("mediaUrl") ?? "")) ?? getPoster(article?.heroImageUrl);
+      if (posterFile?.size) {
+        try {
+          const asset = await uploadMediaFile(posterFile, `Portada: ${String(values.get("title") ?? "")}`, (progress) => setMessage(`Subiendo portada del video… ${progress}%`));
+          poster = asset.url;
+        } catch (error) {
+          setMessage(error instanceof Error ? error.message : "No se pudo subir la portada del video"); setBusy(false); return;
+        }
+      }
+      if (values.get("removePoster") === "on") poster = null;
+      heroImageUrl = withPoster(heroImageUrl, poster);
+    }
     const endpoint = article ? `/api/articles/${article.id}` : "/api/articles";
     const response = await fetch(endpoint, { method: article ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: values.get("title"), summary: values.get("summary"), body: values.get("body"), categorySlug: values.get("categorySlug"), heroImageUrl, province: values.get("province") || "", isBreaking: values.get("isBreaking") === "on", isFeatured: values.get("isFeatured") === "on", status }) });
     const result = await response.json() as { article?: { id: number }; error?: string };
@@ -86,7 +102,7 @@ export default function ArticleEditor({ canPublish, article }: Props) {
     <div className="editor-top"><label>Titular<input name="title" required defaultValue={article?.title} placeholder="Escribe un titular claro y verificable" /></label><label>Sección<select name="categorySlug" defaultValue={article?.categorySlug || "nacionales"}>{categories.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label>Provincia<select name="province" defaultValue={article?.province || ""}><option value="">Detectar automáticamente</option>{PROVINCES.map((province) => <option value={province.slug} key={province.slug}>{province.name}</option>)}</select></label></div>
     <label>Resumen (sale en la portada y en Google)<textarea name="summary" rows={2} maxLength={170} required defaultValue={article?.summary} placeholder="Resume qué pasó, dónde y por qué importa (80–170 caracteres)" /></label>
     <label>Texto de la noticia<textarea className="body-editor" name="body" rows={14} required defaultValue={initialBody} placeholder="Redacta el cuerpo completo de la noticia…" /><small>{words} palabras · mínimo 150</small></label>
-    <div className="editor-media"><label>Foto o video principal<input type="file" name="hero" accept="image/*,video/*,audio/*" /><small>Desde tu computadora o celular · máximo 100 MB</small></label><label>¿Qué se ve en la foto?<input name="imageAlt" placeholder="Describe con precisión la imagen, el video o el audio" /></label><label className="media-url-field">O pega el enlace de una foto de «Fotos y videos»<input name="mediaUrl" type="url" defaultValue={article?.heroImageUrl || ""} placeholder="Pega aquí el enlace que copiaste de Multimedia" /><small>Los videos publicados aparecen automáticamente en VD Play y enlazan al artículo.</small></label><label className="checkbox-label"><input type="checkbox" name="isFeatured" defaultChecked={article?.isFeatured} /> Destacada: noticia importante del día (sale de principal en la portada)</label><label className="checkbox-label"><input type="checkbox" name="isBreaking" defaultChecked={article?.isBreaking} /> Marcar como última hora</label></div>
+    <div className="editor-media"><label>Foto o video principal<input type="file" name="hero" accept="image/*,video/*,audio/*" /><small>Desde tu computadora o celular · máximo 100 MB</small></label><label>¿Qué se ve en la foto?<input name="imageAlt" placeholder="Describe con precisión la imagen, el video o el audio" /></label><label className="media-url-field">O pega el enlace de una foto de «Fotos y videos»<input name="mediaUrl" type="url" defaultValue={article?.heroImageUrl || ""} placeholder="Pega aquí el enlace que copiaste de Multimedia" /><small>Los videos publicados aparecen automáticamente en VD Play y enlazan al artículo.</small></label><div className="video-poster-field"><div className="video-poster-thumb">{getPoster(article?.heroImageUrl) ? <img src={getPoster(article?.heroImageUrl)!} alt="Portada actual del video" /> : <span>Sin portada</span>}</div><label>Portada del video (solo si la noticia es un video)<input type="file" name="poster" accept="image/*" /><small>La foto que se ve en la portada del periódico, en las listas y al compartir en redes. Si no pones una, se usa un cuadro del video.</small></label>{getPoster(article?.heroImageUrl) && <label className="checkbox-label"><input type="checkbox" name="removePoster" /> Quitar la portada actual</label>}</div><label className="checkbox-label"><input type="checkbox" name="isFeatured" defaultChecked={article?.isFeatured} /> Destacada: noticia importante del día (sale de principal en la portada)</label><label className="checkbox-label"><input type="checkbox" name="isBreaking" defaultChecked={article?.isBreaking} /> Marcar como última hora</label></div>
     <aside className={`quality-agent ${findings.some((finding) => finding.level === "error") ? "quality-agent--pending" : "quality-agent--ready"}`}><span>ANTES DE PUBLICAR</span><h3>{findings.length ? `${findings.length} cosas por completar` : "Todo listo para publicar"}</h3>{findings.length ? <ul>{findings.map((finding) => <li className={finding.level} key={finding.code}>{finding.label}</li>)}</ul> : <p>El sistema no detecta bloqueos técnicos. Un editor todavía debe verificar los hechos y aprobar la publicación.</p>}</aside>
     <div className="editor-actions">{article && canPublish && <button className="editor-delete" type="button" onClick={() => void remove()} disabled={busy}>Borrar noticia</button>}<button type="submit" value="draft" disabled={busy}>Guardar borrador</button><button type="submit" value="review" disabled={busy}>Enviar a revisión</button>{canPublish && <button className="publish" type="submit" value="published" disabled={busy}>{article?.status === "published" ? "Actualizar publicación" : "Publicar ahora"}</button>}</div>{message && <p className="editor-message">{message}</p>}
   </form>;
