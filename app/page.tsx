@@ -16,7 +16,7 @@ import PollWidget from "./components/PollWidget";
 import { getActivePoll } from "./lib/polls";
 import { getMostRead } from "./lib/analytics";
 import { detectProvince, isProvinceSlug } from "./lib/provinces";
-import { getArticleAuthorName, getBroadcastHub, getPublishedArticles, getRecentVideos, type PublicArticle } from "./lib/public-content";
+import { getOpinionActive, getArticleAuthorName, getBroadcastHub, getPublishedArticles, getRecentVideos, type PublicArticle } from "./lib/public-content";
 import { absoluteUrl, PUBLISHER_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./lib/site-config";
 import { sectionLabel } from "./lib/section-labels";
 
@@ -79,9 +79,23 @@ export default async function Home() {
   const breaking = published.find((article) => article.isBreaking) || lead;
   const toHomeStory = (article: PublicArticle): HomeStory => ({ slug: article.slug, title: article.title, summary: article.summary, image: articleImage(article), publishedAt: article.publishedAt });
   const homeSections: Record<string, HomeStory[]> = Object.fromEntries(HOME_SECTIONS.map(({ slug }) => [slug, published.filter((article) => article.categorySlug === slug).map(toHomeStory)]));
+  if (!(await getOpinionActive())) homeSections.opinion = [];
   const opinionArticles = published.filter((article) => article.categorySlug === "opinion").slice(0, 4);
   const opinionAuthors: Record<string, string> = Object.fromEntries(await Promise.all(opinionArticles.map(async (article) => [article.slug, await getArticleAuthorName(article.authorEmail)] as const)));
-  const briefing = published.slice(0, 18).map((article) => ({ slug: article.slug, title: article.title, summary: article.summary, category: sectionLabels[article.categorySlug] || article.categorySlug }));
+  // «Lo que tienes que saber hoy»: primero las destacadas de las últimas 24 h, luego las más recientes.
+  const briefingTime = (value: string | null | undefined) => {
+    if (!value) return "";
+    const date = new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
+    if (Number.isNaN(date.getTime())) return "";
+    const sameDay = new Intl.DateTimeFormat("es-DO", { dateStyle: "short", timeZone: "America/Santo_Domingo" });
+    return sameDay.format(date) === sameDay.format(new Date())
+      ? new Intl.DateTimeFormat("es-DO", { hour: "numeric", minute: "2-digit", timeZone: "America/Santo_Domingo" }).format(date)
+      : new Intl.DateTimeFormat("es-DO", { day: "numeric", month: "short", timeZone: "America/Santo_Domingo" }).format(date);
+  };
+  const recent = published.filter((article) => article.categorySlug !== "opinion").slice(0, 12);
+  const briefing = [...recent.filter((article) => article.isFeatured), ...recent.filter((article) => !article.isFeatured)]
+    .slice(0, 5)
+    .map((article) => ({ slug: article.slug, title: article.title, summary: article.summary, category: article.categorySlug, image: articleImage(article), time: briefingTime(article.publishedAt) }));
   const latestStageArticles = published.slice(0, 8).map((article) => ({
     slug: article.slug,
     title: article.title,
@@ -147,7 +161,7 @@ export default async function Home() {
       <BroadcastHub data={broadcastHub} videos={uploadedVideos} />
 
       <div className="container front-page-after-media">
-        {briefing.length > 0 && <div className="smart-briefing-shell"><SmartBriefing articles={briefing} /></div>}
+        {briefing.length >= 3 && <SmartBriefing articles={briefing} />}
         {middleAd && <AdSlot ad={middleAd} variant="leaderboard" />}
       </div>
 

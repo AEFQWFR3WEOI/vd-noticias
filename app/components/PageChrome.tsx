@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages, @next/next/no-img-element */
 import SectionsMenu, { type MenuEntry } from "./SectionsMenu";
 import HeaderScroll from "./HeaderScroll";
-import { getLiveVisible } from "../lib/public-content";
+import { getLiveVisible, getOpinionActive } from "../lib/public-content";
 import DailyBar from "./DailyBar";
 import AdSlot from "./AdSlot";
 import { WHATSAPP_CHANNEL_URL } from "../lib/site-config";
@@ -82,14 +82,15 @@ type HeaderProps = {
 };
 
 export async function PageHeader({ active, showAd = false }: HeaderProps) {
-  const [liveVisible, topAds] = await Promise.all([getLiveVisible(), showAd ? getActiveAds(["homepage-top"]) : Promise.resolve({} as Awaited<ReturnType<typeof getActiveAds>>)]);
-  const menuEntries = liveVisible ? drawerEntries : drawerEntries
+  const [liveVisible, opinionActive, topAds] = await Promise.all([getLiveVisible(), getOpinionActive(), showAd ? getActiveAds(["homepage-top"]) : Promise.resolve({} as Awaited<ReturnType<typeof getActiveAds>>)]);
+  const menuEntries = (liveVisible ? drawerEntries : drawerEntries
     .filter((entry) => entry.title !== "Pódcasts")
     .map((entry) => {
       if (!entry.links) return entry;
       const links = entry.links.filter((link) => !["En vivo", "Programación"].includes(link.label));
       return { ...entry, links: links.length > 1 ? links : undefined };
-    });
+    }))
+    .filter((entry) => opinionActive || entry.title !== "Opinión");
   const today = new Intl.DateTimeFormat("es-DO", { dateStyle: "full", timeZone: "America/Santo_Domingo" }).format(new Date());
   const displayDate = today.charAt(0).toUpperCase() + today.slice(1);
   return (
@@ -135,7 +136,7 @@ export async function PageHeader({ active, showAd = false }: HeaderProps) {
 
         <nav className="vd-nav" aria-label="Secciones principales">
           <div className="container vd-nav-scroll">
-            {sections.filter((section) => section !== "Programación").map((section) => (
+            {sections.filter((section) => section !== "Programación" && (opinionActive || section !== "Opinión")).map((section) => (
               <a className={[active === section ? "is-active" : "", section === "Videos" ? "is-video" : section === "Reels" ? "is-reels" : ""].join(" ").trim() || undefined} aria-current={active === section ? "page" : undefined} href={sectionHref(section)} key={section}>{section === "Videos" && <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /></svg>}{section === "Reels" && <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M10.5 9.5v5l4-2.5z" fill="currentColor" /></svg>}{section}</a>
             ))}
           </div>
@@ -157,7 +158,7 @@ export async function PageHeader({ active, showAd = false }: HeaderProps) {
 }
 
 export async function PageFooter() {
-  const liveVisible = await getLiveVisible();
+  const [liveVisible, opinionActive] = await Promise.all([getLiveVisible(), getOpinionActive()]);
   return (
     <footer className="site-footer pro-footer">
       <div className="container footer-newsroom">
@@ -170,7 +171,7 @@ export async function PageFooter() {
         {liveVisible ? <a className="footer-live" href="/programacion#en-vivo"><i /> Ver señal en vivo</a> : <a className="footer-live" href="/seccion/videos">Ver videos VD</a>}
       </div>
       <div className="container footer-sitemap">
-        {footerGroups.map((group) => ({ ...group, links: liveVisible ? group.links : group.links.filter((link) => !["En vivo", "Programación", "Pódcasts"].includes(link)) })).filter((group) => group.links.length).map((group) => <nav key={group.title} aria-label={group.title}><h3>{group.title}</h3>{group.links.map((link) => <a href={sectionHref(link)} key={link}>{link}</a>)}</nav>)}
+        {footerGroups.filter((group) => opinionActive || group.title !== "Opinión").map((group) => ({ ...group, links: liveVisible ? group.links : group.links.filter((link) => !["En vivo", "Programación", "Pódcasts"].includes(link)) })).map((group) => ({ ...group, links: opinionActive ? group.links : group.links.filter((link) => link !== "Opinión") })).filter((group) => group.links.length).map((group) => <nav key={group.title} aria-label={group.title}><h3>{group.title}</h3>{group.links.map((link) => <a href={sectionHref(link)} key={link}>{link}</a>)}</nav>)}
       </div>
       <div className="container footer-corporate">
         <a href="/denuncia">Envía tu denuncia</a><a href="/nosotros">Equipo y metodología</a><a href="/publicidad">Publicidad</a><a href="/contacto">Contacto</a><a href="/terminos#correcciones">Correcciones</a><a href="/buscar">Buscar</a><a href="/#boletin">Boletines</a><a href="/rss.xml">RSS</a>

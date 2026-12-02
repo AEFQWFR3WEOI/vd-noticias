@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, like } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, sql } from "drizzle-orm";
 import { getDbReady } from "../../db";
 import { articles, broadcastChannels, broadcastPrograms, editorialUsers, mediaAssets } from "../../db/schema";
 
@@ -220,6 +220,22 @@ export async function getBroadcastHub(): Promise<BroadcastHubData> {
     };
   } catch {
     return { settings: defaultBroadcastSettings, programs: defaultPrograms, programsAreSamples: true, liveVisible: false };
+  }
+}
+
+/**
+ * Opinión solo se muestra (menú y portada) cuando hay columnas recientes:
+ * al menos 3 publicadas en los últimos 45 días. Si no, se oculta sola.
+ */
+export async function getOpinionActive() {
+  try {
+    const db = await getDbReady();
+    const since = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace("T", " ");
+    const [row] = await db.select({ count: sql<number>`count(*)` }).from(articles)
+      .where(and(eq(articles.status, "published"), eq(articles.categorySlug, "opinion"), gte(articles.publishedAt, since)));
+    return (row?.count ?? 0) >= 3;
+  } catch {
+    return false;
   }
 }
 
