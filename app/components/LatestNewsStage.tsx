@@ -55,8 +55,8 @@ export default function LatestNewsStage({ articles }: { articles: LatestStageArt
   return (
     <section className="latest-stage-section" aria-labelledby="latest-stage-title">
       <header className="latest-stage-heading">
-        <div><span>EN DESARROLLO</span><h2 id="latest-stage-title">Últimas noticias</h2></div>
-        <div><small>{String(current + 1).padStart(2, "0")} / {String(articles.length).padStart(2, "0")}</small><a href="/seccion/ultimas">Ver todas</a></div>
+        <div><span>MINUTO A MINUTO</span><h2 id="latest-stage-title">Últimas noticias</h2></div>
+        <div><small>{String(current + 1).padStart(2, "0")} / {String(articles.length).padStart(2, "0")}</small><a href="/seccion/ultimas">Ver todas <span aria-hidden="true">→</span></a></div>
       </header>
 
       <div

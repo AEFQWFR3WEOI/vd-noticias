@@ -162,7 +162,10 @@ export async function getArticleAuthorName(email?: string | null): Promise<strin
   if (!email) return "Redacción VD Noticias";
   try {
     const rows = await (await getDbReady()).select({ displayName: editorialUsers.displayName }).from(editorialUsers).where(eq(editorialUsers.email, email)).limit(1);
-    return rows[0]?.displayName || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+    const name = rows[0]?.displayName?.trim() || "";
+    // Nombres de sistema («Administrador…») se publican como la redacción.
+    if (!name || /administrador|admin|propietario|redacci[oó]n|^vd noticias$/i.test(name)) return "Redacción VD Noticias";
+    return name;
   } catch {
     return email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
   }
