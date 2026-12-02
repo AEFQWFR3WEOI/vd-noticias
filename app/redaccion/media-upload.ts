@@ -20,9 +20,20 @@ async function readJson<T>(response: Response): Promise<T> {
   }
 }
 
-export async function uploadMediaFile(file: File, altText = "", onProgress?: (progress: number) => void): Promise<UploadedMediaAsset> {
-  const supported = file.type.startsWith("image/") || file.type.startsWith("video/") || file.type.startsWith("audio/") || file.type === "application/pdf";
+export async function uploadMediaFile(original: File, altText = "", onProgress?: (progress: number) => void, onStatus?: (text: string) => void): Promise<UploadedMediaAsset> {
+  let file = original;
+  const isVideo = file.type.startsWith("video/") || /\.(mov|mp4|m4v|hevc|3gp)$/i.test(file.name);
+  const supported = file.type.startsWith("image/") || isVideo || file.type.startsWith("audio/") || file.type === "application/pdf";
   if (!supported) throw new Error("Formato no compatible. Usa imágenes, videos, audios o PDF");
+  if (isVideo) {
+    if (file.size > 600 * 1024 * 1024) throw new Error("El video es demasiado grande (máximo 600 MB antes de convertirlo)");
+    // Videos de iPhone (MOV/HEVC) o con el índice al final no se ven en muchos teléfonos: se convierten antes de subir.
+    const { videoNeedsFix, makePhoneFriendly } = await import("./video-convert");
+    if (await videoNeedsFix(file)) {
+      file = await makePhoneFriendly(file, file.name, onStatus);
+      onStatus?.("Video listo para teléfonos. Subiendo…");
+    }
+  }
   if (file.size > 100 * 1024 * 1024) throw new Error("El archivo supera el límite de 100 MB");
 
   const initResponse = await fetch("/api/media?operation=init", {

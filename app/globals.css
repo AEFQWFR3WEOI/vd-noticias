@@ -4124,3 +4124,6 @@ a.kicker:hover { color: var(--red) !important; }
 .video-poster-thumb { grid-row: span 2; width: 150px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #e3e9f3; display: grid; place-items: center; color: #6a778c; font-size: 12px; }
 .video-poster-thumb img { width: 100%; height: 100%; object-fit: cover; }
 @media (max-width: 640px) { .video-poster-field { grid-template-columns: 1fr; } .video-poster-field .checkbox-label { grid-column: auto; } }
+
+.video-fix-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #fff6e6; }
+.video-fix-row small { color: #6a5a2d; font-size: 13px; }
