@@ -4117,3 +4117,10 @@ a.kicker:hover { color: var(--red) !important; }
   .latest-stage-story.is-xlong h3 { font-size: clamp(20px, 5.8vw, 25px); }
   .latest-stage-story p { -webkit-line-clamp: 2; font-size: 14.5px; }
 }
+
+/* Editor: portada del video */
+.video-poster-field { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 14px; align-items: start; padding: 12px; border: 1px dashed #c9d3e2; border-radius: 10px; background: #f8faff; }
+.video-poster-field .checkbox-label { grid-column: 2; }
+.video-poster-thumb { grid-row: span 2; width: 150px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #e3e9f3; display: grid; place-items: center; color: #6a778c; font-size: 12px; }
+.video-poster-thumb img { width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 640px) { .video-poster-field { grid-template-columns: 1fr; } .video-poster-field .checkbox-label { grid-column: auto; } }

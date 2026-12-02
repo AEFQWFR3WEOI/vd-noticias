@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages, @next/next/no-img-element */
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
+import { shareImageFor } from "../../lib/video-poster";
 import EditorialMedia, { getMediaKind } from "../../components/EditorialMedia";
 import { PageFooter, PageHeader } from "../../components/PageChrome";
 import ListenSummary from "../../components/ListenSummary";
@@ -43,7 +44,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = article.seoTitle || article.title;
   const description = article.seoDescription || article.summary;
   const canonicalPath = `/noticia/${canonical.slug}`;
-  const image = article.heroImageUrl ? absoluteUrl(article.heroImageUrl) : DEFAULT_SHARE_IMAGE;
+  const shareImage = shareImageFor(article.heroImageUrl);
+  const image = shareImage ? absoluteUrl(shareImage) : DEFAULT_SHARE_IMAGE;
   const indexable = isIndexableArticle(article) && canonical.slug === slug;
   return {
     title,
@@ -90,7 +92,8 @@ export default async function ArticlePage({ params }: Props) {
   const recommended = [...sameCategory, ...latestArticles].filter((story, index, stories) => story.slug !== slug && stories.findIndex((candidate) => candidate.slug === story.slug) === index).slice(0, 4);
   const storyUrl = `${SITE_URL}/noticia/${article.slug}`;
   const minutes = Math.max(2, Math.ceil(wordCount(article.body) / 210));
-  const image = article.heroImageUrl ? absoluteUrl(article.heroImageUrl) : DEFAULT_SHARE_IMAGE;
+  const shareImage = shareImageFor(article.heroImageUrl);
+  const image = shareImage ? absoluteUrl(shareImage) : DEFAULT_SHARE_IMAGE;
   const articleSchema = {
     "@context": "https://schema.org",
     "@type": "NewsArticle",

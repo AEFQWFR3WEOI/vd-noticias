@@ -1,3 +1,4 @@
+import { shareImageFor } from "./lib/video-poster";
 import type { MetadataRoute } from "next";
 import { getPublishedArticles } from "./lib/public-content";
 import { SITE_URL } from "./lib/site-config";
@@ -16,7 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(article.updatedAt || article.publishedAt || now),
       changeFrequency: "weekly" as const,
       priority: article.isFeatured ? 0.9 : 0.7,
-      images: article.heroImageUrl ? [new URL(article.heroImageUrl, SITE_URL).toString()] : undefined,
+      images: shareImageFor(article.heroImageUrl) ? [new URL(shareImageFor(article.heroImageUrl)!, SITE_URL).toString()] : undefined,
     })),
   ];
 }

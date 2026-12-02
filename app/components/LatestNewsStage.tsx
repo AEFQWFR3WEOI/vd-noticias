@@ -1,4 +1,5 @@
 "use client";
+import { getPoster } from "../lib/video-poster";
 /* eslint-disable @next/next/no-img-element, @next/next/no-html-link-for-pages */
 
 import { useEffect, useState } from "react";
@@ -75,10 +76,10 @@ export default function LatestNewsStage({ articles }: { articles: LatestStageArt
           {!paused && !reducedMotion && <i key={current} />}
         </div>
         <div className="latest-stage-media" key={`media-${active.slug}`}>
-          {mediaKind === "video" ? (
+          {mediaKind === "video" && !getPoster(active.image) ? (
             <video src={active.image} muted autoPlay loop playsInline preload="metadata" aria-label={`Video: ${active.title}`} />
           ) : (
-            <img src={active.image} alt={active.title} width="1600" height="900" loading={current === 0 ? "eager" : "lazy"} fetchPriority={current === 0 ? "high" : "auto"} />
+            <img src={getPoster(active.image) ?? active.image} alt={active.title} width="1600" height="900" loading={current === 0 ? "eager" : "lazy"} fetchPriority={current === 0 ? "high" : "auto"} />
           )}
         </div>
         <div className="latest-stage-shade" aria-hidden="true" />
@@ -99,7 +100,7 @@ export default function LatestNewsStage({ articles }: { articles: LatestStageArt
         {articles.map((article, index) => (
           <button className={index === current ? "active" : ""} type="button" onClick={() => goTo(index)} aria-current={index === current ? "true" : undefined} key={article.slug}>
             <span>{String(index + 1).padStart(2, "0")}</span>
-            {getMediaKind(article.image) === "image" ? <img src={article.image} alt="" width="180" height="110" loading="lazy" /> : <span className="latest-stage-video-thumb" aria-hidden="true">▶</span>}
+            {getMediaKind(article.image) === "image" || getPoster(article.image) ? <img src={getPoster(article.image) ?? article.image} alt="" width="180" height="110" loading="lazy" /> : <span className="latest-stage-video-thumb" aria-hidden="true">▶</span>}
             <div><small>{article.category}</small><b>{article.title}</b></div>
           </button>
         ))}
