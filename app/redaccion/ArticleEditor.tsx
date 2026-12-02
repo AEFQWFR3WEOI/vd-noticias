@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
+import InsertMedia from "./InsertMedia";
 import { evaluateEditorialQuality, wordCount } from "../lib/editorial-quality";
 import { uploadMediaFile } from "./media-upload";
 import { PROVINCES } from "../lib/provinces";
@@ -33,6 +34,22 @@ export default function ArticleEditor({ canPublish, article }: Props) {
   const [busy, setBusy] = useState(false);
   const [findings, setFindings] = useState(() => evaluateEditorialQuality(article || {}));
   const [words, setWords] = useState(wordCount(initialBody));
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  function insertInBody(line: string) {
+    const area = bodyRef.current;
+    if (!area) return;
+    const start = area.selectionStart ?? area.value.length;
+    const end = area.selectionEnd ?? start;
+    const before = area.value.slice(0, start).replace(/\s*$/, "");
+    const after = area.value.slice(end).replace(/^\s*/, "");
+    area.value = `${before}${before ? "\n\n" : ""}${line}\n\n${after}`;
+    const caret = before.length + (before ? 2 : 0) + line.length + 2;
+    area.focus();
+    area.setSelectionRange(caret, caret);
+    area.form?.dispatchEvent(new Event("input", { bubbles: true }));
+    setWords(wordCount(area.value));
+  }
 
   function inspect(form: HTMLFormElement) {
     const values = new FormData(form);
@@ -85,7 +102,8 @@ export default function ArticleEditor({ canPublish, article }: Props) {
   return <form className="editor-form" onSubmit={save} onInput={(event) => inspect(event.currentTarget)}>
     <div className="editor-top"><label>Titular<input name="title" required defaultValue={article?.title} placeholder="Escribe un titular claro y verificable" /></label><label>Sección<select name="categorySlug" defaultValue={article?.categorySlug || "nacionales"}>{categories.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label>Provincia<select name="province" defaultValue={article?.province || ""}><option value="">Detectar automáticamente</option>{PROVINCES.map((province) => <option value={province.slug} key={province.slug}>{province.name}</option>)}</select></label></div>
     <label>Resumen (sale en la portada y en Google)<textarea name="summary" rows={2} maxLength={170} required defaultValue={article?.summary} placeholder="Resume qué pasó, dónde y por qué importa (80–170 caracteres)" /></label>
-    <label>Texto de la noticia<textarea className="body-editor" name="body" rows={14} required defaultValue={initialBody} placeholder="Redacta el cuerpo completo de la noticia…" /><small>{words} palabras · mínimo 150</small></label>
+    <label>Texto de la noticia<textarea ref={bodyRef} className="body-editor" name="body" rows={14} required defaultValue={initialBody} placeholder="Redacta el cuerpo completo de la noticia…" /><small>{words} palabras · mínimo 150</small></label>
+    <div className="insert-media-row"><InsertMedia onInsert={insertInBody} /><small>Pon el cursor donde quieres la foto o el video y pulsa el botón.</small></div>
     <div className="editor-media"><label>Foto o video principal<input type="file" name="hero" accept="image/*,video/*,audio/*" /><small>Desde tu computadora o celular · máximo 100 MB</small></label><label>¿Qué se ve en la foto?<input name="imageAlt" placeholder="Describe con precisión la imagen, el video o el audio" /></label><label className="media-url-field">O pega el enlace de una foto de «Fotos y videos»<input name="mediaUrl" type="url" defaultValue={article?.heroImageUrl || ""} placeholder="Pega aquí el enlace que copiaste de Multimedia" /><small>Los videos publicados aparecen automáticamente en VD Play y enlazan al artículo.</small></label><label className="checkbox-label"><input type="checkbox" name="isFeatured" defaultChecked={article?.isFeatured} /> Destacada: noticia importante del día (sale de principal en la portada)</label><label className="checkbox-label"><input type="checkbox" name="isBreaking" defaultChecked={article?.isBreaking} /> Marcar como última hora</label></div>
     <aside className={`quality-agent ${findings.some((finding) => finding.level === "error") ? "quality-agent--pending" : "quality-agent--ready"}`}><span>ANTES DE PUBLICAR</span><h3>{findings.length ? `${findings.length} cosas por completar` : "Todo listo para publicar"}</h3>{findings.length ? <ul>{findings.map((finding) => <li className={finding.level} key={finding.code}>{finding.label}</li>)}</ul> : <p>El sistema no detecta bloqueos técnicos. Un editor todavía debe verificar los hechos y aprobar la publicación.</p>}</aside>
     <div className="editor-actions">{article && canPublish && <button className="editor-delete" type="button" onClick={() => void remove()} disabled={busy}>Borrar noticia</button>}<button type="submit" value="draft" disabled={busy}>Guardar borrador</button><button type="submit" value="review" disabled={busy}>Enviar a revisión</button>{canPublish && <button className="publish" type="submit" value="published" disabled={busy}>{article?.status === "published" ? "Actualizar publicación" : "Publicar ahora"}</button>}</div>{message && <p className="editor-message">{message}</p>}

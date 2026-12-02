@@ -13,7 +13,8 @@ export type QualityFinding = {
 };
 
 export function wordCount(value = "") {
-  return value.trim() ? value.trim().split(/\s+/).length : 0;
+  const text = value.split("\n").filter((line) => !line.trim().startsWith("[[media:")).join(" ").trim();
+  return text ? text.split(/\s+/).length : 0;
 }
 
 export function evaluateEditorialQuality(draft: EditorialDraft): QualityFinding[] {

@@ -29,7 +29,7 @@ export function narrationText(article: { title: string; summary: string; body: s
   const paragraphs = article.body
     .split(/\n+/)
     .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("Fuente consultada:"));
+    .filter((line) => line && !line.startsWith("Fuente consultada:") && !line.startsWith("[[media:"));
   for (const paragraph of paragraphs) {
     if (text.length >= MAX_CHARS * 0.6) break;
     text += " " + paragraph;

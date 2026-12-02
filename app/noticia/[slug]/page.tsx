@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages, @next/next/no-img-element */
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
+import { parseMediaLine, stripMediaLines, type BodyMedia } from "../../lib/body-media";
 import EditorialMedia, { getMediaKind } from "../../components/EditorialMedia";
 import { PageFooter, PageHeader } from "../../components/PageChrome";
 import ListenSummary from "../../components/ListenSummary";
@@ -21,18 +22,22 @@ import { sectionLabel } from "../../lib/section-labels";
 type Props = { params: Promise<{ slug: string }> };
 type Source = { name: string; url?: string };
 
+type BodyBlock = { kind: "p"; text: string } | ({ kind: "media" } & BodyMedia);
+
 function parseArticleBody(body: string) {
-  const paragraphs: string[] = [];
+  const blocks: BodyBlock[] = [];
   const sources: Source[] = [];
   for (const block of body.split(/\n+/).map((value) => value.trim()).filter(Boolean)) {
     if (block.startsWith("Fuente consultada:")) {
       const [name, url] = block.replace("Fuente consultada:", "").split("|").map((value) => value.trim());
       sources.push({ name, url: /^https?:\/\//.test(url || "") ? url : undefined });
-    } else {
-      paragraphs.push(block);
+      continue;
     }
+    const media = parseMediaLine(block);
+    if (media) blocks.push({ kind: "media", ...media });
+    else if (!block.startsWith("[[media:")) blocks.push({ kind: "p", text: block });
   }
-  return { paragraphs, sources };
+  return { blocks, sources };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -75,7 +80,8 @@ export default async function ArticlePage({ params }: Props) {
   if (!result) notFound();
   if (result.canonical.slug !== slug) permanentRedirect(`/noticia/${result.canonical.slug}`);
   const article = result.article;
-  const { paragraphs, sources } = parseArticleBody(article.body);
+  const { blocks, sources } = parseArticleBody(article.body);
+  const paragraphNumber = blocks.map((_, index) => blocks.slice(0, index + 1).filter((block) => block.kind === "p").length - 1);
   const mediaKind = getMediaKind(article.heroImageUrl || "");
   const titleSize = article.title.length > 115 ? "article-title--extra-long" : article.title.length > 78 ? "article-title--long" : article.title.length > 55 ? "article-title--medium" : "";
   const [authorName, sameCategory, latestArticles, speechEnabled, ads, mostRead, activePoll] = await Promise.all([
@@ -89,7 +95,7 @@ export default async function ArticlePage({ params }: Props) {
   ]);
   const recommended = [...sameCategory, ...latestArticles].filter((story, index, stories) => story.slug !== slug && stories.findIndex((candidate) => candidate.slug === story.slug) === index).slice(0, 4);
   const storyUrl = `${SITE_URL}/noticia/${article.slug}`;
-  const minutes = Math.max(2, Math.ceil(wordCount(article.body) / 210));
+  const minutes = Math.max(2, Math.ceil(wordCount(stripMediaLines(article.body)) / 210));
   const image = article.heroImageUrl ? absoluteUrl(article.heroImageUrl) : DEFAULT_SHARE_IMAGE;
   const articleSchema = {
     "@context": "https://schema.org",
@@ -104,7 +110,7 @@ export default async function ArticlePage({ params }: Props) {
     articleSection: article.categorySlug,
     inLanguage: "es-DO",
     isAccessibleForFree: true,
-    wordCount: wordCount(article.body),
+    wordCount: wordCount(stripMediaLines(article.body)),
     author: { "@type": authorName === "Redacción VD Noticias" ? "Organization" : "Person", name: authorName, url: absoluteUrl("/autores/redaccion-vd-noticias") },
     publisher: { "@type": "NewsMediaOrganization", "@id": `${SITE_URL}/#organization`, name: PUBLISHER_NAME, logo: { "@type": "ImageObject", url: absoluteUrl("/vd-noticias-logo.png") } },
     citation: sources.flatMap((source) => source.url ? [source.url] : []),
@@ -127,7 +133,10 @@ export default async function ArticlePage({ params }: Props) {
         <div className="article-layout pro-article-layout">
           <aside className="share-rail vd-share-rail"><ShareButtons variant="rail" url={storyUrl} title={article.title} /></aside>
           <div className="article-body">
-            {paragraphs.map((paragraph, index) => <div key={`${paragraph.slice(0, 24)}-${index}`}><p className={index === 0 ? "dropcap" : ""}>{paragraph}</p>{index === 2 && ads["article-inline"] && <AdSlot ad={ads["article-inline"]} variant="inline" />}</div>)}
+            {blocks.map((block, index) => {
+              if (block.kind === "media") return <figure key={`m-${index}`} className={`article-inline-media ${getMediaKind(block.src)}`}><EditorialMedia src={block.src} alt={block.caption || article.title} controls />{(block.caption || block.credit) && <figcaption>{block.caption}{block.credit && <span>{block.caption ? " · " : ""}{block.credit}</span>}</figcaption>}</figure>;
+              return <div key={`p-${index}`}><p className={paragraphNumber[index] === 0 ? "dropcap" : ""}>{block.text}</p>{paragraphNumber[index] === 2 && ads["article-inline"] && <AdSlot ad={ads["article-inline"]} variant="inline" />}</div>;
+            })}
             
             <a className="article-wa-channel" href={WHATSAPP_CHANNEL_URL} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d={BRAND_ICONS.whatsapp} /></svg><span><b>Recibe las noticias en tu WhatsApp</b><small>Únete gratis al canal de VD Noticias</small></span><em>Unirme</em></a>
           </div>
