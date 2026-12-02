@@ -109,7 +109,7 @@ export default async function ArticlePage({ params }: Props) {
     isAccessibleForFree: true,
     wordCount: wordCount(article.body),
     author: { "@type": authorName === "Redacción VD Noticias" ? "Organization" : "Person", name: authorName, url: absoluteUrl("/autores/redaccion-vd-noticias") },
-    publisher: { "@type": "NewsMediaOrganization", "@id": `${SITE_URL}/#organization`, name: PUBLISHER_NAME, logo: { "@type": "ImageObject", url: absoluteUrl("/vd-noticias-logo.png") } },
+    publisher: { "@type": "NewsMediaOrganization", "@id": `${SITE_URL}/#organization`, name: PUBLISHER_NAME, logo: { "@type": "ImageObject", url: absoluteUrl("/vd-logo-cuadrado.png"), width: 1080, height: 1080 } },
     citation: sources.flatMap((source) => source.url ? [source.url] : []),
   };
   const breadcrumbSchema = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Portada", item: SITE_URL }, { "@type": "ListItem", position: 2, name: article.categorySlug, item: absoluteUrl(`/seccion/${article.categorySlug}`) }, { "@type": "ListItem", position: 3, name: article.title, item: storyUrl }] };

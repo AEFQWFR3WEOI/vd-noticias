@@ -117,7 +117,7 @@ export default async function Home() {
   const organizationSchema = {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "NewsMediaOrganization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, alternateName: PUBLISHER_NAME, url: SITE_URL, logo: { "@type": "ImageObject", url: absoluteUrl("/vd-noticias-logo.png") }, publishingPrinciples: absoluteUrl("/terminos"), ethicsPolicy: absoluteUrl("/terminos#etica"), correctionsPolicy: absoluteUrl("/terminos#correcciones"), contactPoint: { "@type": "ContactPoint", contactType: "newsroom", url: absoluteUrl("/contacto"), availableLanguage: ["es"] } },
+      { "@type": "NewsMediaOrganization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, alternateName: PUBLISHER_NAME, url: SITE_URL, logo: { "@type": "ImageObject", url: absoluteUrl("/vd-logo-cuadrado.png"), width: 1080, height: 1080 }, publishingPrinciples: absoluteUrl("/terminos"), ethicsPolicy: absoluteUrl("/terminos#etica"), correctionsPolicy: absoluteUrl("/terminos#correcciones"), contactPoint: { "@type": "ContactPoint", contactType: "newsroom", url: absoluteUrl("/contacto"), availableLanguage: ["es"] } },
       { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: SITE_NAME, alternateName: ["Visión Dominicana TV", "VD Noticias RD", "visiondominicanatv.com"], description: SITE_DESCRIPTION, publisher: { "@id": `${SITE_URL}/#organization` }, inLanguage: "es-DO", potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: `${SITE_URL}/buscar?q={search_term_string}` }, "query-input": "required name=search_term_string" } },
     ],
   };
