@@ -77,11 +77,12 @@ export default function LatestNewsStage({ articles }: { articles: LatestStageArt
         </div>
         <div className="latest-stage-media" key={`media-${active.slug}`}>
           {mediaKind === "video" && !getPoster(active.image) ? (
-            <video src={active.image} muted autoPlay loop playsInline preload="metadata" aria-label={`Video: ${active.title}`} />
+            <video src={active.image.replace(/[?&]poster=[^&]*/, "")} muted autoPlay loop playsInline preload="metadata" aria-label={`Video: ${active.title}`} />
           ) : (
             <img src={getPoster(active.image) ?? active.image} alt={active.title} width="1600" height="900" loading={current === 0 ? "eager" : "lazy"} fetchPriority={current === 0 ? "high" : "auto"} />
           )}
         </div>
+        {mediaKind === "video" && <i className="vd-video-badge latest-stage-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>VIDEO</i>}
         <div className="latest-stage-shade" aria-hidden="true" />
         <article className={`latest-stage-story ${active.title.length > 95 ? "is-xlong" : active.title.length > 65 ? "is-long" : ""}`.trim()} key={`story-${active.slug}`} aria-live="polite">
           <div className="latest-stage-meta"><a href={`/seccion/${active.categorySlug}`}>{active.category}</a><time dateTime={active.publishedAt || undefined}>{active.time}</time></div>
@@ -100,7 +101,7 @@ export default function LatestNewsStage({ articles }: { articles: LatestStageArt
         {articles.map((article, index) => (
           <button className={index === current ? "active" : ""} type="button" onClick={() => goTo(index)} aria-current={index === current ? "true" : undefined} key={article.slug}>
             <span>{String(index + 1).padStart(2, "0")}</span>
-            {getMediaKind(article.image) === "image" || getPoster(article.image) ? <img src={getPoster(article.image) ?? article.image} alt="" width="180" height="110" loading="lazy" /> : <span className="latest-stage-video-thumb" aria-hidden="true">▶</span>}
+            {getMediaKind(article.image) === "video" ? <span className="latest-stage-thumb is-video" aria-hidden="true">{getPoster(article.image) ? <img src={getPoster(article.image)!} alt="" width="180" height="110" loading="lazy" /> : <video src={`${article.image.replace(/[?&]poster=[^&]*/, "")}#t=0.5`} muted playsInline preload="metadata" />}<i>▶</i></span> : <img src={article.image} alt="" width="180" height="110" loading="lazy" />}
             <div><small>{article.category}</small><b>{article.title}</b></div>
           </button>
         ))}
