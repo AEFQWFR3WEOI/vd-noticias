@@ -45,7 +45,7 @@ function articleImage(article: PublicArticle) {
 }
 
 function readingTime(article: PublicArticle) {
-  return Math.max(2, Math.ceil(article.body.trim().split(/\s+/).length / 210));
+  return Math.max(2, Math.ceil(article.body.split("\n").filter((line) => !line.trim().startsWith("[[media:")).join(" ").trim().split(/\s+/).length / 210));
 }
 
 function StoryCard({ article, priority = false }: { article: PublicArticle; priority?: boolean }) {
