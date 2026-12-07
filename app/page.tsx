@@ -17,7 +17,7 @@ import { getActivePoll } from "./lib/polls";
 import { getMostRead } from "./lib/analytics";
 import { detectProvince, isProvinceSlug } from "./lib/provinces";
 import { getOpinionActive, getArticleAuthorName, getBroadcastHub, getPublishedArticles, getRecentVideos, type PublicArticle } from "./lib/public-content";
-import { absoluteUrl, PUBLISHER_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SOCIAL_PROFILES } from "./lib/site-config";
+import { absoluteUrl, PUBLISHER_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SOCIAL_PROFILES, EMAILS } from "./lib/site-config";
 import { sectionLabel } from "./lib/section-labels";
 
 export const dynamic = "force-dynamic";
@@ -117,7 +117,7 @@ export default async function Home() {
   const organizationSchema = {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "NewsMediaOrganization", "@id": `${SITE_URL}/#organization`, name: PUBLISHER_NAME, alternateName: [SITE_NAME, "Visión Dominicana", "VD"], url: `${SITE_URL}/`, sameAs: SOCIAL_PROFILES, logo: { "@type": "ImageObject", url: absoluteUrl("/vd-logo-cuadrado.png"), width: 1080, height: 1080 }, publishingPrinciples: absoluteUrl("/terminos"), ethicsPolicy: absoluteUrl("/terminos#etica"), correctionsPolicy: absoluteUrl("/terminos#correcciones"), contactPoint: { "@type": "ContactPoint", contactType: "newsroom", url: absoluteUrl("/contacto"), availableLanguage: ["es"] } },
+      { "@type": "NewsMediaOrganization", "@id": `${SITE_URL}/#organization`, name: PUBLISHER_NAME, alternateName: [SITE_NAME, "Visión Dominicana", "VD"], url: `${SITE_URL}/`, sameAs: SOCIAL_PROFILES, logo: { "@type": "ImageObject", url: absoluteUrl("/vd-logo-cuadrado.png"), width: 1080, height: 1080 }, publishingPrinciples: absoluteUrl("/terminos"), ethicsPolicy: absoluteUrl("/terminos#etica"), correctionsPolicy: absoluteUrl("/terminos#correcciones"), email: EMAILS.contacto, contactPoint: [{ "@type": "ContactPoint", contactType: "newsroom", email: EMAILS.redaccion, url: absoluteUrl("/contacto"), availableLanguage: ["es"] }, { "@type": "ContactPoint", contactType: "advertising", email: EMAILS.publicidad, url: absoluteUrl("/publicidad"), availableLanguage: ["es"] }] },
       { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: PUBLISHER_NAME, alternateName: [SITE_NAME, "Visión Dominicana", "visiondominicanatv.com"], description: SITE_DESCRIPTION, publisher: { "@id": `${SITE_URL}/#organization` }, inLanguage: "es-DO", potentialAction: { "@type": "SearchAction", target: { "@type": "EntryPoint", urlTemplate: `${SITE_URL}/buscar?q={search_term_string}` }, "query-input": "required name=search_term_string" } },
     ],
   };

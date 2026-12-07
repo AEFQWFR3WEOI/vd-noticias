@@ -38,3 +38,13 @@ export function whatsappLink(text: string) {
 export const SOCIAL_PROFILES: string[] = [
   "https://www.instagram.com/visiondominicanatv/",
 ];
+
+/** Correos oficiales (Google Workspace). Todos llegan al buzón de administración. */
+export const EMAILS = {
+  redaccion: "redaccion@visiondominicanatv.com",
+  denuncias: "denuncias@visiondominicanatv.com",
+  prensa: "prensa@visiondominicanatv.com",
+  publicidad: "publicidad@visiondominicanatv.com",
+  talento: "talento@visiondominicanatv.com",
+  contacto: "contacto@visiondominicanatv.com",
+} as const;
