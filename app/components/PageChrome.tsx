@@ -4,7 +4,7 @@ import HeaderScroll from "./HeaderScroll";
 import { getLiveVisible, getOpinionActive } from "../lib/public-content";
 import DailyBar from "./DailyBar";
 import AdSlot from "./AdSlot";
-import { WHATSAPP_CHANNEL_URL } from "../lib/site-config";
+import { EMAILS, WHATSAPP_CHANNEL_URL } from "../lib/site-config";
 import { BRAND_ICONS } from "../lib/brand-icons";
 import { getActiveAds } from "../lib/ads";
 
@@ -174,7 +174,12 @@ export async function PageFooter() {
         {footerGroups.filter((group) => opinionActive || group.title !== "Opinión").map((group) => ({ ...group, links: liveVisible ? group.links : group.links.filter((link) => !["En vivo", "Programación", "Pódcasts"].includes(link)) })).map((group) => ({ ...group, links: opinionActive ? group.links : group.links.filter((link) => link !== "Opinión") })).filter((group) => group.links.length).map((group) => <nav key={group.title} aria-label={group.title}><h3>{group.title}</h3>{group.links.map((link) => <a href={sectionHref(link)} key={link}>{link}</a>)}</nav>)}
       </div>
       <div className="container footer-corporate">
-        <a href="/denuncia">Envía tu denuncia</a><a href="/nosotros">Equipo y metodología</a><a href="/publicidad">Publicidad</a><a href="/contacto">Contacto</a><a href="/terminos#correcciones">Correcciones</a><a href="/buscar">Buscar</a><a href="/#boletin">Boletines</a><a href="/rss.xml">RSS</a>
+        <a href="/denuncia">Envía tu denuncia</a><a href="/nosotros">Equipo y metodología</a><a href="/publicidad">Publicidad</a><a href="/contacto">Contacto</a><a href="/contacto#talento">Únete al equipo</a><a href="/terminos#correcciones">Correcciones</a><a href="/buscar">Buscar</a><a href="/#boletin">Boletines</a><a href="/rss.xml">RSS</a>
+      </div>
+      <div className="container footer-mails">
+        <span>Redacción <a href={`mailto:${EMAILS.redaccion}`}>{EMAILS.redaccion}</a></span>
+        <span>Denuncias <a href={`mailto:${EMAILS.denuncias}`}>{EMAILS.denuncias}</a></span>
+        <span>Publicidad <a href={`mailto:${EMAILS.publicidad}`}>{EMAILS.publicidad}</a></span>
       </div>
       <div className="container footer-legal">
         <span>© 2026 Visión Dominicana TV. Todos los derechos reservados.</span>
