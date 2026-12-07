@@ -33,3 +33,8 @@ export const WHATSAPP_CHANNEL_URL = "https://whatsapp.com/channel/0029VbE9VnL4yl
 export function whatsappLink(text: string) {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 }
+
+/** Perfiles oficiales en redes (Google los usa para unir la marca). Agregar aquí YouTube, Facebook, TikTok y X. */
+export const SOCIAL_PROFILES: string[] = [
+  "https://www.instagram.com/visiondominicanatv/",
+];
