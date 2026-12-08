@@ -2,10 +2,14 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { runNewsAgent } from "../app/lib/news-agent";
 
 interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  ANTHROPIC_API_KEY?: string;
+  NEWS_AGENT_MODEL?: string;
+  NEWS_AGENT_ENABLED?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -60,6 +64,12 @@ const worker = {
     const secured = new Response(response.body, response);
     secured.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     return secured;
+  },
+
+  // Agente de redacción: cada hora deja una noticia nueva como borrador.
+  // El horario está en wrangler.jsonc ("triggers").
+  async scheduled(_controller: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runNewsAgent(env, "cron").then((result) => console.log("[agente-ia]", result.status, result.detail)));
   },
 };
 

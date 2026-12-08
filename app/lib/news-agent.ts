@@ -1,0 +1,385 @@
+// Agente de redacción automática de VD Noticias.
+//
+// Cada hora (Cron Trigger de Cloudflare, ver wrangler.jsonc y worker/index.ts):
+//   1. lee las fuentes configuradas (RSS; si no hay, la portada del sitio);
+//   2. agrupa las notas que hablan del mismo hecho y escoge el más importante
+//      que todavía no se haya cubierto;
+//   3. descarga el texto de hasta 3 fuentes del mismo hecho;
+//   4. le pide a Claude que redacte una nota original al estilo VD
+//      (titular, resumen, cuerpo, sección y provincia);
+//   5. comprueba que no repita frases de las fuentes y la guarda como BORRADOR.
+//
+// Nada se publica solo: un editor o el administrador revisa y publica.
+// Requiere el secreto ANTHROPIC_API_KEY en Cloudflare.
+
+import { PROVINCES } from "./provinces";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type D1 = any;
+
+export const AGENT_EMAIL = "agente-ia@visiondominicanatv.com";
+const USER_AGENT = "Mozilla/5.0 (compatible; VDNoticiasBot/1.0; +https://visiondominicanatv.com)";
+const DEFAULT_MODEL = "claude-sonnet-5-5";
+
+export type NewsSource = { id: string; name: string; home: string; feeds: string[]; official?: boolean };
+
+// Fuentes elegidas por Miguel (dic 2026). Para agregar otra, añade una línea.
+export const NEWS_SOURCES: NewsSource[] = [
+  { id: "listin", name: "Listín Diario", home: "https://listindiario.com", feeds: ["https://listindiario.com/rss", "https://listindiario.com/feed", "https://listindiario.com/rss.xml"] },
+  { id: "diariolibre", name: "Diario Libre", home: "https://www.diariolibre.com", feeds: ["https://www.diariolibre.com/rss/portada.xml", "https://www.diariolibre.com/rss"] },
+  { id: "ndigital", name: "N Digital", home: "https://n.com.do", feeds: ["https://n.com.do/feed/"] },
+  { id: "deultimominuto", name: "De Último Minuto", home: "https://deultimominuto.com", feeds: ["https://deultimominuto.com/feed/", "https://deultimominuto.net/feed/"] },
+  { id: "presidencia", name: "Presidencia de la República", home: "https://presidencia.gob.do/noticias", feeds: ["https://presidencia.gob.do/rss.xml", "https://presidencia.gob.do/noticias/rss.xml", "https://presidencia.gob.do/feed"], official: true },
+  { id: "policia", name: "Policía Nacional", home: "https://policia.gob.do", feeds: ["https://policia.gob.do/feed/"], official: true },
+  { id: "dncd", name: "DNCD", home: "https://dncd.gob.do", feeds: ["https://dncd.gob.do/feed/", "https://dncd.gob.do/index.php/feed", "https://dncd.gob.do/rss.xml"], official: true },
+];
+
+const SECTIONS = ["nacionales", "politica", "economia", "mundo", "deportes", "entretenimiento", "tecnologia", "salud", "educacion", "turismo", "cultura", "planeta"];
+
+// Temas que el periódico prioriza (política, gobierno, sucesos, justicia).
+const PRIORITY_WORDS = [
+  "abinader", "presidente", "gobierno", "ministro", "ministerio", "senado", "diputados", "congreso", "ley", "jce", "partido",
+  "policia", "dncd", "droga", "arresto", "apresan", "detenido", "muerto", "muere", "asesin", "homicid", "accidente", "tiroteo",
+  "procuraduria", "fiscal", "tribunal", "juez", "corrupcion", "medida", "coercion", "operacion", "decomiso", "haiti", "frontera",
+  "precio", "combustible", "apagon", "edesur", "edeeste", "edenorte", "salud", "dengue", "lluvia", "onamet", "coe", "vaguada",
+];
+
+export type FeedItem = { sourceId: string; sourceName: string; official: boolean; title: string; link: string; date: number | null; summary: string; content: string };
+
+// ---------- utilidades de texto ----------
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", laquo: "«", raquo: "»", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
+
+export function decodeEntities(value: string) {
+  return value
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&([aeiounAEIOUN])(acute|tilde|uml);/g, (_, letter, mark) => (letter + ({ acute: "́", tilde: "̃", uml: "̈" } as Record<string, string>)[mark]).normalize("NFC"))
+    .replace(/&([a-z]+);/gi, (match, name) => ENTITIES[name.toLowerCase()] ?? match);
+}
+
+export function stripTags(value: string) {
+  return decodeEntities(value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+}
+
+function normalize(value: string) {
+  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+const STOPWORDS = new Set("para pero como este esta estos estas sobre entre desde hasta tras ante segun donde cuando porque luego tambien mientras durante contra hacia sera seran fueron habia tiene tienen hace hacen dice dicen otro otra otros otras todos todas mismo misma cual cuales quien quienes nuevo nueva nuevos nuevas republica dominicana dominicano dominicanos pais".split(" "));
+
+export function titleTokens(title: string) {
+  return new Set(normalize(title).replace(/[^a-z0-9ñ ]+/g, " ").split(/\s+/).filter((word) => word.length > 3 && !STOPWORDS.has(word)));
+}
+
+export function similarity(a: Set<string>, b: Set<string>) {
+  if (!a.size || !b.size) return 0;
+  let shared = 0;
+  for (const word of a) if (b.has(word)) shared += 1;
+  return shared / Math.min(a.size, b.size);
+}
+
+// ---------- lectura de fuentes ----------
+
+function tag(block: string, name: string) {
+  const match = block.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${name}>`, "i"));
+  return match ? match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim() : "";
+}
+
+export function parseFeed(xml: string, source: NewsSource): FeedItem[] {
+  const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) ?? [];
+  return blocks.map((block) => {
+    let link = stripTags(tag(block, "link"));
+    if (!link) link = block.match(/<link[^>]*href="([^"]+)"/i)?.[1] ?? "";
+    const rawDate = tag(block, "pubDate") || tag(block, "published") || tag(block, "updated") || tag(block, "dc:date");
+    const date = rawDate ? Date.parse(stripTags(rawDate)) : NaN;
+    return {
+      sourceId: source.id,
+      sourceName: source.name,
+      official: Boolean(source.official),
+      title: stripTags(tag(block, "title")),
+      link: decodeEntities(link.trim()),
+      date: Number.isNaN(date) ? null : date,
+      summary: stripTags(tag(block, "description") || tag(block, "summary")).slice(0, 600),
+      content: stripTags(tag(block, "content:encoded") || tag(block, "content")),
+    };
+  }).filter((item) => item.title.length > 15 && /^https?:\/\//.test(item.link));
+}
+
+// Si el sitio no tiene RSS, se toman los enlaces de noticias de su portada.
+export function parseHomepageLinks(html: string, source: NewsSource): FeedItem[] {
+  const host = new URL(source.home).hostname.replace(/^www\./, "");
+  const seen = new Set<string>();
+  const items: FeedItem[] = [];
+  for (const match of html.matchAll(/<a\s[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    let url: URL;
+    try { url = new URL(decodeEntities(match[1]), source.home); } catch { continue; }
+    if (url.hostname.replace(/^www\./, "") !== host) continue;
+    const last = url.pathname.split("/").filter(Boolean).pop() ?? "";
+    if ((last.match(/-/g) ?? []).length < 4) continue;
+    const title = stripTags(match[2]);
+    if (title.length < 30 || seen.has(url.href)) continue;
+    seen.add(url.href);
+    items.push({ sourceId: source.id, sourceName: source.name, official: Boolean(source.official), title, link: url.href, date: null, summary: "", content: "" });
+  }
+  return items.slice(0, 30);
+}
+
+async function get(url: string) {
+  const response = await fetch(url, { headers: { "user-agent": USER_AGENT, accept: "application/rss+xml, application/xml, text/html;q=0.9, */*;q=0.8" }, redirect: "follow", signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+
+async function readSource(db: D1, source: NewsSource): Promise<FeedItem[]> {
+  const saved = await db.prepare(`SELECT feed_url FROM agent_sources WHERE id = ?`).bind(source.id).first().catch(() => null);
+  const candidates = [...new Set([saved?.feed_url, ...source.feeds].filter(Boolean) as string[])];
+  let lastError = "";
+  for (const feedUrl of candidates) {
+    try {
+      const items = parseFeed(await get(feedUrl), source);
+      if (items.length) {
+        await recordSource(db, source.id, feedUrl, items.length, "");
+        return items;
+      }
+    } catch (error) { lastError = error instanceof Error ? error.message : String(error); }
+  }
+  try {
+    const html = await get(source.home);
+    const discovered = html.match(/<link[^>]+type="application\/(?:rss|atom)\+xml"[^>]*>/i)?.[0].match(/href="([^"]+)"/i)?.[1];
+    if (discovered) {
+      const feedUrl = new URL(decodeEntities(discovered), source.home).href;
+      const items = parseFeed(await get(feedUrl).catch(() => ""), source);
+      if (items.length) { await recordSource(db, source.id, feedUrl, items.length, ""); return items; }
+    }
+    const items = parseHomepageLinks(html, source);
+    await recordSource(db, source.id, "", items.length, items.length ? "Sin RSS: se lee la portada" : "No se encontraron noticias");
+    return items;
+  } catch (error) {
+    await recordSource(db, source.id, "", 0, `No responde (${error instanceof Error ? error.message : String(error)}${lastError ? `; RSS: ${lastError}` : ""})`);
+    return [];
+  }
+}
+
+async function recordSource(db: D1, id: string, feedUrl: string, count: number, note: string) {
+  await db.prepare(`INSERT INTO agent_sources (id, feed_url, last_count, last_note, checked_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET feed_url = CASE WHEN excluded.feed_url <> '' THEN excluded.feed_url ELSE agent_sources.feed_url END, last_count = excluded.last_count, last_note = excluded.last_note, checked_at = excluded.checked_at`)
+    .bind(id, feedUrl, count, note, new Date().toISOString()).run();
+}
+
+// Texto completo de una nota: párrafos <p> con contenido real.
+export function extractArticleText(html: string) {
+  const scope = html.match(/<article[\s\S]*?<\/article>/i)?.[0] ?? html;
+  const paragraphs = [...scope.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
+    .map((match) => stripTags(match[1]))
+    .filter((text) => text.length > 60 && !/^(lee también|lea también|te puede interesar|suscr[íi]bete|síguenos|comparte|publicidad)/i.test(text));
+  return [...new Set(paragraphs)].join("\n").slice(0, 7000);
+}
+
+// ---------- selección del hecho ----------
+
+type Cluster = { items: FeedItem[]; tokens: Set<string>; score: number };
+
+export function clusterItems(items: FeedItem[]): Cluster[] {
+  const clusters: Cluster[] = [];
+  for (const item of items) {
+    const tokens = titleTokens(item.title);
+    const match = clusters.find((cluster) => similarity(cluster.tokens, tokens) >= 0.5);
+    if (match) {
+      match.items.push(item);
+      tokens.forEach((token) => match.tokens.add(token));
+    } else clusters.push({ items: [item], tokens: new Set(tokens), score: 0 });
+  }
+  const now = Date.now();
+  for (const cluster of clusters) {
+    const sources = new Set(cluster.items.map((item) => item.sourceId)).size;
+    const text = normalize(cluster.items.map((item) => item.title).join(" "));
+    const priority = PRIORITY_WORDS.filter((word) => text.includes(word)).length;
+    const newest = Math.max(...cluster.items.map((item) => item.date ?? now - 3 * 3600_000));
+    const ageHours = Math.max(0, (now - newest) / 3600_000);
+    cluster.score = sources * 3 + Math.min(priority, 4) * 1.5 + (cluster.items.some((item) => item.official) ? 2 : 0) - ageHours * 0.4;
+  }
+  return clusters.sort((a, b) => b.score - a.score);
+}
+
+// ---------- copia: frases de 8 palabras repetidas de las fuentes ----------
+
+function shingles(text: string, size = 8) {
+  const words = normalize(text).replace(/[^a-z0-9ñ ]+/g, " ").split(/\s+/).filter(Boolean);
+  const set = new Set<string>();
+  for (let index = 0; index + size <= words.length; index += 1) set.add(words.slice(index, index + size).join(" "));
+  return set;
+}
+
+export function copiedRatio(draft: string, sources: string[]) {
+  const mine = shingles(draft);
+  if (!mine.size) return 0;
+  const theirs = new Set(sources.flatMap((text) => [...shingles(text)]));
+  let copied = 0;
+  for (const shingle of mine) if (theirs.has(shingle)) copied += 1;
+  return copied / mine.size;
+}
+
+// ---------- redacción con Claude ----------
+
+export type AgentDraft = { titular: string; resumen: string; cuerpo: string[]; seccion: string; provincia: string; ultima_hora: boolean };
+
+const STYLE_GUIDE = `Eres el redactor de VD Noticias (Visión Dominicana TV), un periódico digital de República Dominicana.
+Escribes una nota ORIGINAL a partir de las fuentes que te dan. Reglas:
+- Estilo periodístico tradicional dominicano: titular directo e informativo (60-100 caracteres, sin clickbait, sin mayúsculas sostenidas, sin signos de exclamación).
+- "resumen": una sola oración de 80 a 170 caracteres que cuente el hecho principal. Sale en la portada y en Google.
+- "cuerpo": entre 5 y 8 párrafos cortos (2 a 4 oraciones cada uno), en total 250 a 450 palabras.
+- El primer párrafo responde qué pasó, quién, dónde y cuándo, e incluye las palabras clave principales (SEO). Escribe para que un buscador o una IA pueda citar la nota: datos concretos, nombres completos y cargos.
+- Ordena la información a tu manera: no sigas el orden ni la estructura de ninguna fuente. Combina lo que aportan todas.
+- Redacta con tus propias palabras. Nunca copies frases de las fuentes. Solo puedes citar textualmente declaraciones breves de personas, entre comillas y atribuidas ("dijo el ministro...").
+- Usa SOLO hechos que estén en las fuentes. No inventes cifras, nombres, fechas, declaraciones ni contexto. Si algo no está claro, no lo afirmes.
+- Atribuye la información: "según informó la Policía Nacional", "de acuerdo con Diario Libre", etc.
+- Tono neutral y sobrio. En sucesos, respeta a las víctimas: sin detalles morbosos y sin nombres de menores.
+- No escribas "en conclusión", ni opiniones, ni llamados a la acción.
+- "seccion": una de: ${SECTIONS.join(", ")}.
+- "provincia": el slug de la provincia dominicana donde ocurre el hecho, o "" si es nacional o no se sabe. Opciones: ${PROVINCES.map((province) => province.slug).join(", ")}.
+- "ultima_hora": true solo si es un hecho urgente de las últimas horas.`;
+
+const DRAFT_TOOL = {
+  name: "guardar_borrador",
+  description: "Guarda la nota redactada como borrador en la sala de redacción.",
+  input_schema: {
+    type: "object",
+    properties: {
+      titular: { type: "string" },
+      resumen: { type: "string" },
+      cuerpo: { type: "array", items: { type: "string" }, description: "Párrafos de la nota, sin subtítulos ni viñetas." },
+      seccion: { type: "string", enum: SECTIONS },
+      provincia: { type: "string" },
+      ultima_hora: { type: "boolean" },
+    },
+    required: ["titular", "resumen", "cuerpo", "seccion", "provincia", "ultima_hora"],
+  },
+};
+
+async function writeWithClaude(apiKey: string, model: string, sources: { name: string; title: string; text: string }[], feedback = ""): Promise<AgentDraft> {
+  const material = sources.map((source, index) => `FUENTE ${index + 1} — ${source.name}\nTitular: ${source.title}\n${source.text}`).join("\n\n---\n\n");
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model,
+      max_tokens: 3000,
+      system: STYLE_GUIDE,
+      tools: [DRAFT_TOOL],
+      tool_choice: { type: "tool", name: DRAFT_TOOL.name },
+      messages: [{ role: "user", content: `Redacta la nota de VD Noticias sobre este hecho.${feedback ? `\n\nIMPORTANTE: ${feedback}` : ""}\n\n${material}` }],
+    }),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!response.ok) throw new Error(`Claude respondió ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  const data = (await response.json()) as { content: { type: string; input?: AgentDraft }[] };
+  const draft = data.content.find((block) => block.type === "tool_use")?.input;
+  if (!draft?.titular || !Array.isArray(draft.cuerpo)) throw new Error("Claude no devolvió una nota válida");
+  return draft;
+}
+
+// ---------- ejecución ----------
+
+export const AGENT_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS agent_seen (url TEXT PRIMARY KEY NOT NULL, source_id TEXT NOT NULL, title TEXT NOT NULL, article_id INTEGER, seen_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS agent_seen_seen_at_idx ON agent_seen (seen_at)`,
+  `CREATE TABLE IF NOT EXISTS agent_sources (id TEXT PRIMARY KEY NOT NULL, feed_url TEXT DEFAULT '' NOT NULL, last_count INTEGER DEFAULT 0 NOT NULL, last_note TEXT DEFAULT '' NOT NULL, checked_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS agent_runs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, started_at TEXT NOT NULL, status TEXT NOT NULL, detail TEXT DEFAULT '' NOT NULL, article_id INTEGER)`,
+];
+
+export type AgentEnv = { DB: D1; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string };
+export type AgentResult = { status: "ok" | "skipped" | "error"; detail: string; articleId?: number };
+
+function slugify(value: string) {
+  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90);
+}
+
+export async function runNewsAgent(env: AgentEnv, trigger = "cron"): Promise<AgentResult> {
+  const db = env.DB;
+  await db.batch(AGENT_SCHEMA.map((statement) => db.prepare(statement)));
+  const startedAt = new Date().toISOString();
+  const finish = async (result: AgentResult) => {
+    await db.prepare(`INSERT INTO agent_runs (started_at, status, detail, article_id) VALUES (?, ?, ?, ?)`).bind(startedAt, result.status, `[${trigger}] ${result.detail}`.slice(0, 900), result.articleId ?? null).run();
+    await db.prepare(`DELETE FROM agent_runs WHERE id NOT IN (SELECT id FROM agent_runs ORDER BY id DESC LIMIT 200)`).run();
+    await db.prepare(`DELETE FROM agent_seen WHERE seen_at < ?`).bind(new Date(Date.now() - 10 * 86400_000).toISOString()).run();
+    return result;
+  };
+
+  try {
+    if (env.NEWS_AGENT_ENABLED === "false") return await finish({ status: "skipped", detail: "Agente apagado (NEWS_AGENT_ENABLED=false)" });
+    if (!env.ANTHROPIC_API_KEY) return await finish({ status: "error", detail: "Falta el secreto ANTHROPIC_API_KEY en Cloudflare" });
+
+    const all = (await Promise.all(NEWS_SOURCES.map((source) => readSource(db, source).catch(() => [])))).flat();
+    if (!all.length) return await finish({ status: "error", detail: "Ninguna fuente respondió" });
+
+    // Quitar lo ya visto y lo viejo (más de 18 horas).
+    const seenRows = (await db.prepare(`SELECT url, title, article_id FROM agent_seen WHERE seen_at > ?`).bind(new Date(Date.now() - 3 * 86400_000).toISOString()).all()).results as { url: string; title: string; article_id: number | null }[];
+    const seenUrls = new Set(seenRows.map((row) => row.url));
+    const fresh = all.filter((item) => !seenUrls.has(item.link) && (item.date === null || Date.now() - item.date < 18 * 3600_000));
+
+    // Hechos ya cubiertos: notas del agente y titulares recientes del periódico.
+    const recentTitles = ((await db.prepare(`SELECT title FROM articles WHERE created_at > ? OR published_at > ?`).bind(new Date(Date.now() - 48 * 3600_000).toISOString().replace("T", " ").slice(0, 19), new Date(Date.now() - 48 * 3600_000).toISOString()).all()).results as { title: string }[]).map((row) => row.title);
+    const covered = [...recentTitles, ...seenRows.filter((row) => row.article_id).map((row) => row.title)].map(titleTokens);
+
+    const clusters = clusterItems(fresh).filter((cluster) => !covered.some((tokens) => similarity(tokens, cluster.tokens) >= 0.5));
+    if (!clusters.length) return await finish({ status: "skipped", detail: `Sin hechos nuevos (${all.length} notas leídas)` });
+
+    const markSeen = async (cluster: Cluster, articleId: number | null) => {
+      const now = new Date().toISOString();
+      await db.batch(cluster.items.map((item) => db.prepare(`INSERT OR REPLACE INTO agent_seen (url, source_id, title, article_id, seen_at) VALUES (?, ?, ?, ?, ?)`).bind(item.link, item.sourceId, item.title, articleId, now)));
+    };
+
+    // Se prueban los 4 hechos más importantes hasta encontrar uno con texto suficiente.
+    let chosen: Cluster | null = null;
+    let material: { name: string; title: string; link: string; text: string }[] = [];
+    for (const cluster of clusters.slice(0, 4)) {
+      // Una fuente por medio, máximo 3, priorizando las oficiales.
+      const picked: FeedItem[] = [];
+      for (const item of [...cluster.items].sort((a, b) => Number(b.official) - Number(a.official))) {
+        if (picked.length < 3 && !picked.some((other) => other.sourceId === item.sourceId)) picked.push(item);
+      }
+      const texts = [];
+      for (const item of picked) {
+        let text = item.content.length > 400 ? item.content : "";
+        if (!text) text = extractArticleText(await get(item.link).catch(() => ""));
+        if (text.length < 400 && item.summary.length > text.length) text = item.summary;
+        if (text.length > 200) texts.push({ name: item.sourceName, title: item.title, link: item.link, text: text.slice(0, 7000) });
+      }
+      if (texts.reduce((total, source) => total + source.text.length, 0) >= 600) { chosen = cluster; material = texts; break; }
+      await markSeen(cluster, null);
+    }
+    if (!chosen) return await finish({ status: "skipped", detail: `No se pudo leer el texto de los hechos principales (${all.length} notas leídas)` });
+
+    const model = env.NEWS_AGENT_MODEL || DEFAULT_MODEL;
+    let draft = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material);
+    let ratio = copiedRatio(draft.cuerpo.join(" "), material.map((source) => source.text));
+    if (ratio > 0.04) {
+      draft = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material, `Tu versión anterior repetía frases de las fuentes (${Math.round(ratio * 100)}%). Reescribe todo con palabras y orden propios.`);
+      ratio = copiedRatio(draft.cuerpo.join(" "), material.map((source) => source.text));
+    }
+
+    const title = draft.titular.trim().replace(/\.$/, "");
+    const summary = draft.resumen.trim();
+    const paragraphs = draft.cuerpo.map((paragraph) => paragraph.trim()).filter(Boolean);
+    const body = [...paragraphs, ...material.map((source) => `Fuente consultada: ${source.name} | ${source.link}`)].join("\n\n");
+    const categorySlug = SECTIONS.includes(draft.seccion) ? draft.seccion : "nacionales";
+    const province = PROVINCES.some((item) => item.slug === draft.provincia) ? draft.provincia : null;
+    const now = new Date().toISOString();
+    const slug = `${slugify(title) || "noticia"}-${Date.now().toString(36)}`;
+
+    const inserted = await db.prepare(`INSERT INTO articles (title, slug, summary, body, category_slug, author_email, hero_image_url, province, status, is_breaking, is_featured, seo_title, seo_description, published_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'draft', ?, 0, ?, ?, NULL, ?, ?) RETURNING id`)
+      .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, province, draft.ultima_hora ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
+    const articleId = Number(inserted?.id);
+    const note = `Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%.`;
+    await db.batch([
+      db.prepare(`INSERT INTO article_revisions (article_id, editor_email, title, body, status, note) VALUES (?, ?, ?, ?, 'draft', ?)`).bind(articleId, AGENT_EMAIL, title, body, note),
+      db.prepare(`INSERT INTO audit_log (actor_email, action, entity_type, entity_id, detail) VALUES (?, 'article.created', 'article', ?, 'draft (agente IA)')`).bind(AGENT_EMAIL, String(articleId)),
+    ]);
+    await markSeen(chosen, articleId);
+    return await finish({ status: "ok", detail: `${title} — ${note}`, articleId });
+  } catch (error) {
+    return await finish({ status: "error", detail: error instanceof Error ? error.message : String(error) });
+  }
+}

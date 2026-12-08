@@ -4244,3 +4244,15 @@ a.kicker:hover { color: var(--red) !important; }
 .footer-mails a { color: #fff; font-weight: 600; margin-left: 6px; text-decoration: none; word-break: break-all; }
 .footer-mails a:hover { text-decoration: underline; }
 @media (max-width: 700px) { .contact-grid { grid-template-columns: 1fr; } .footer-mails { flex-direction: column; } }
+
+/* Panel del agente de redacción IA */
+.agent-panel h3 { margin: 1.4rem 0 .6rem; font-size: 1rem; }
+.agent-panel .is-warning { color: #9a3412; }
+.agent-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.agent-table th, .agent-table td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid rgba(0,0,0,.08); }
+.agent-runs { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.agent-runs li { padding: .6rem .8rem; border-radius: 8px; background: rgba(0,0,0,.03); border-left: 4px solid #94a3b8; font-size: .9rem; }
+.agent-runs li.is-ok { border-left-color: #16a34a; }
+.agent-runs li.is-error { border-left-color: #dc2626; }
+.agent-runs small { display: block; margin-top: .25rem; opacity: .75; }
+.rd-pill--ia { background: #ede9fe; color: #5b21b6; }

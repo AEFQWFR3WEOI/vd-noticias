@@ -4,7 +4,7 @@ import { canManageAds, canPublish, type EditorialRole } from "../lib/editorial-a
 
 export type NewsroomView =
   | "inicio" | "noticias" | "nueva" | "denuncias" | "buzon" | "multimedia" | "reels"
-  | "emision" | "encuestas" | "audiencia" | "publicidad" | "equipo" | "cuenta";
+  | "emision" | "encuestas" | "audiencia" | "publicidad" | "equipo" | "cuenta" | "agente";
 
 const ICONS: Record<string, ReactNode> = {
   inicio: <path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5" />,
@@ -20,6 +20,7 @@ const ICONS: Record<string, ReactNode> = {
   publicidad: <><path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1zM17 9a4 4 0 0 1 0 6" /></>,
   equipo: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>,
   cuenta: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
+  agente: <><rect x="5" y="8" width="14" height="11" rx="3" /><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5" /></>,
   salir: <><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></>,
   ver: <><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" /></>,
 };
@@ -48,7 +49,7 @@ type ShellProps = {
 
 export function buildGroups(role: EditorialRole, isLocal: boolean, badges: { review?: number; tips?: number; inbox?: number } = {}) {
   return [
-    { title: "", items: [{ view: "inicio" as const, label: "Inicio" }, { view: "noticias" as const, label: "Noticias", badge: badges.review || undefined }] },
+    { title: "", items: [{ view: "inicio" as const, label: "Inicio" }, { view: "noticias" as const, label: "Noticias", badge: badges.review || undefined }, { view: "agente" as const, label: "Agente IA", show: canPublish(role) }] },
     { title: "Lectores", items: [{ view: "denuncias" as const, label: "Denuncias", badge: badges.tips || undefined }, { view: "buzon" as const, label: "Mensajes", badge: badges.inbox || undefined }, { view: "encuestas" as const, label: "Encuestas", show: canPublish(role) }] },
     { title: "Contenido", items: [{ view: "multimedia" as const, label: "Fotos y videos" }, { view: "reels" as const, label: "Reels de Instagram" }, { view: "emision" as const, label: "TV en vivo y programas", show: canPublish(role) }] },
     { title: "Negocio", items: [{ view: "audiencia" as const, label: "Visitas" }, { view: "publicidad" as const, label: "Publicidad", show: canManageAds(role) }] },

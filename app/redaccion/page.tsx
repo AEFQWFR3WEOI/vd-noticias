@@ -20,6 +20,7 @@ import {
   getEditorialUser,
 } from "../lib/editorial-auth";
 import { CampaignManager, PasswordChanger, PollManager, ReelsManager, TeamManager, TipsManager } from "./AdminTools";
+import AgentPanel from "./AgentPanel";
 import ArticleEditor from "./ArticleEditor";
 import { getAudienceStats } from "../lib/analytics";
 import BroadcastManager from "./BroadcastManager";
@@ -28,6 +29,7 @@ import NewsList, { type NewsRow } from "./NewsList";
 import Shell, { buildGroups, Icon, ROLE_LABELS, type NewsroomView } from "./Shell";
 import type React from "react";
 import { evaluateEditorialQuality } from "../lib/editorial-quality";
+import { AGENT_EMAIL } from "../lib/news-agent";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -113,15 +115,15 @@ async function Newsroom({ view }: { view?: string }) {
   ).length;
   const role = user.role;
   const tipsNew = await db.select({ count: sql<number>`count(*)` }).from(citizenTips).where(eq(citizenTips.status, "new")).then((rows) => rows[0]?.count ?? 0).catch(() => 0);
-  const valid: NewsroomView[] = ["inicio", "noticias", "nueva", "denuncias", "buzon", "multimedia", "reels", "emision", "encuestas", "audiencia", "publicidad", "equipo", "cuenta"];
+  const valid: NewsroomView[] = ["inicio", "noticias", "nueva", "denuncias", "buzon", "multimedia", "reels", "emision", "encuestas", "audiencia", "publicidad", "equipo", "cuenta", "agente"];
   const requested = String(view ?? "inicio") as NewsroomView;
   const allowed: Record<NewsroomView, boolean> = {
     inicio: true, noticias: true, nueva: true, denuncias: true, buzon: true, multimedia: true, reels: true,
     emision: canPublish(role), encuestas: canPublish(role), audiencia: true, publicidad: canManageAds(role),
-    equipo: role === "administrator", cuenta: !isLocalEditorialIdentity(identity.email),
+    equipo: role === "administrator", cuenta: !isLocalEditorialIdentity(identity.email), agente: canPublish(role),
   };
   const active: NewsroomView = valid.includes(requested) && allowed[requested] ? requested : "inicio";
-  const rows: NewsRow[] = inventory.map((article) => ({ id: article.id, title: article.title, slug: article.slug, categorySlug: article.categorySlug, status: article.status, heroImageUrl: article.heroImageUrl, updatedAt: article.updatedAt, publishedAt: article.publishedAt, isFeatured: Boolean(article.isFeatured) }));
+  const rows: NewsRow[] = inventory.map((article) => ({ id: article.id, title: article.title, slug: article.slug, categorySlug: article.categorySlug, status: article.status, heroImageUrl: article.heroImageUrl, updatedAt: article.updatedAt, publishedAt: article.publishedAt, isFeatured: Boolean(article.isFeatured), byAgent: article.authorEmail === AGENT_EMAIL }));
   const groups = buildGroups(role, isLocalEditorialIdentity(identity.email), { review: count("review"), tips: tipsNew, inbox: inbox.length });
   const hour = Number(new Intl.DateTimeFormat("es-DO", { hour: "numeric", hour12: false, timeZone: "America/Santo_Domingo" }).format(new Date()));
   const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
@@ -140,6 +142,7 @@ async function Newsroom({ view }: { view?: string }) {
     publicidad: ["Publicidad", "Crea campañas, sube el arte y mira cuántas personas las ven."],
     equipo: ["Equipo", "Agrega periodistas, editores y comerciales, y decide qué puede hacer cada uno."],
     cuenta: ["Mi cuenta", "Cambia tu contraseña."],
+    agente: ["Agente IA", "Redacta una noticia cada hora y la deja como borrador para revisar."],
   };
   const issues = [
     qualityAlerts ? `${qualityAlerts} ${qualityAlerts === 1 ? "noticia publicada está incompleta" : "noticias publicadas están incompletas"} (falta foto, resumen o texto)` : "",
@@ -240,6 +243,8 @@ async function Newsroom({ view }: { view?: string }) {
     body = <section className="rd-card content-panel"><CampaignManager /></section>;
   } else if (active === "equipo") {
     body = <section className="rd-card content-panel"><p className="rd-note">{userCount[0]?.count ?? 1} personas activas en el equipo.</p><TeamManager /></section>;
+  } else if (active === "agente") {
+    body = <section className="rd-card content-panel"><AgentPanel isAdmin={role === "administrator"} /></section>;
   } else if (active === "cuenta") {
     body = <section className="rd-card content-panel"><PasswordChanger /></section>;
   }
