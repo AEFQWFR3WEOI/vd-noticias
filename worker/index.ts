@@ -2,10 +2,19 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { runNewsAgent } from "../app/lib/news-agent";
 
 interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  BUCKET?: unknown;
+  ANTHROPIC_API_KEY?: string;
+  NEWS_AGENT_MODEL?: string;
+  NEWS_AGENT_ENABLED?: string;
+  NEWS_AGENT_MAX_PER_HOUR?: string;
+  INSTAGRAM_ACCESS_TOKEN?: string;
+  INSTAGRAM_BUSINESS_ID?: string;
+  YOUTUBE_API_KEY?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -60,6 +69,16 @@ const worker = {
     const secured = new Response(response.body, response);
     secured.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     return secured;
+  },
+
+  // Agente de redacción: cada hora deja una noticia nueva como borrador.
+  // El horario está en wrangler.jsonc ("triggers").
+  // Cada 10 minutos revisa las fuentes: a la hora en punto escribe la nota fija;
+  // en las demás revisiones solo escribe si salió una noticia de último minuto.
+  async scheduled(controller: { scheduledTime: number }, env: Env, ctx: ExecutionContext): Promise<void> {
+    const minute = new Date(controller.scheduledTime).getUTCMinutes();
+    const mode = minute < 5 ? "hourly" : "alert";
+    ctx.waitUntil(runNewsAgent(env, mode === "hourly" ? "cada hora" : "último minuto", mode).then((result) => console.log("[agente-ia]", mode, result.status, result.detail)));
   },
 };
 

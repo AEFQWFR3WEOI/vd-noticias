@@ -13,6 +13,7 @@ export type NewsRow = {
   updatedAt: string;
   publishedAt: string | null;
   isFeatured: boolean;
+  byAgent?: boolean;
 };
 
 function when(value: string | null) {
@@ -126,6 +127,7 @@ export default function NewsList({ initial, canPublish, compact = false }: { ini
                   <span className={`rd-pill rd-pill--${row.status}`}>{STATUS_LABEL[row.status] ?? row.status}</span>
                   {sectionLabel(row.categorySlug)} · {when(row.status === "published" ? row.publishedAt ?? row.updatedAt : row.updatedAt)}
                   {row.isFeatured && <i> · Destacada</i>}
+                  {row.byAgent && row.status !== "published" && <span className="rd-pill rd-pill--ia"> Agente IA</span>}
                 </small>
               </div>
               <div className="rd-news-actions">
