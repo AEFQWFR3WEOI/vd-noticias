@@ -15,7 +15,7 @@
 //      Sin personas: la foto del hecho o la del lugar, sola.
 //   5. Si no hay nada que corresponda, la nota queda sin foto para el editor.
 
-import { renderPortada } from "./portada";
+import { cutoutPerson, renderPortada } from "./portada";
 import { buildCredit, googleEventPhotos, googlePortraits, hostOf, LOGO_PATTERN, type GooglePhoto } from "./google-images";
 import { parseFeed, parseHomepageLinks, similarity, titleTokens, type FeedItem, type NewsSource } from "./news-agent";
 
@@ -315,13 +315,36 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
   //    se acepta si es de esta noticia.
   if (!serperKey) log.push("falta SERPER_API_KEY");
   if (!story.people.length) log.push("no se nombraron personas");
-  const people: { bytes: Uint8Array; type: string; credit: string }[] = [];
+  // Cada persona tiene que salir recortada (sin fondo): se prueban hasta 4 fotos
+  // de Google y, si ninguna se deja recortar, la de otra fuente. Solo si nada
+  // se recorta va la foto en un recuadro con borde blanco.
+  const people: { bytes: Uint8Array; type: string; credit: string; cutout?: boolean }[] = [];
   for (const person of story.people.slice(0, 3)) {
     if (people.length >= 2) break;
-    const fromGoogle = serperKey ? await firstDownload(await googlePortraits(serperKey, person).catch(() => []), usedUrls) : null;
-    const file = fromGoogle ?? await fetchFile(await photoOfPerson(env, person).catch(() => null));
-    log.push(`${person.name}: ${fromGoogle ? "foto de Google" : file ? "foto de otra fuente" : "sin foto"}`);
-    if (file) people.push(file);
+    let chosen: { bytes: Uint8Array; type: string; credit: string; cutout?: boolean } | null = null;
+    let reason = "";
+    const candidates = serperKey ? await googlePortraits(serperKey, person).catch(() => []) : [];
+    let tries = 0;
+    for (const photo of candidates) {
+      if (usedUrls.has(photo.url)) continue;
+      if (tries++ >= 4) break;
+      const file = await downloadFromWeb(photo).catch(() => null);
+      if (!file) continue;
+      const cut = await cutoutPerson(env.IMAGES, { bytes: file.bytes, type: file.type });
+      if (cut.image) { usedUrls.add(photo.url); chosen = { ...cut.image, credit: photo.credit, cutout: true }; break; }
+      reason = cut.error ?? reason;
+      if (!chosen) { usedUrls.add(photo.url); chosen = { bytes: file.bytes, type: file.type, credit: photo.credit }; }
+    }
+    if (!chosen?.cutout) {
+      const other = await fetchFile(await photoOfPerson(env, person).catch(() => null));
+      if (other) {
+        const cut = await cutoutPerson(env.IMAGES, { bytes: other.bytes, type: other.type });
+        if (cut.image) chosen = { ...cut.image, credit: other.credit, cutout: true };
+        else { reason = cut.error ?? reason; chosen ??= other; }
+      }
+    }
+    log.push(`${person.name}: ${!chosen ? "sin foto" : chosen.cutout ? "recortada" : `sin recorte (${reason || "?"})`}`);
+    if (chosen) people.push(chosen);
   }
   let eventPhoto: Awaited<ReturnType<typeof fetchFile>> = null;
   if (serperKey) {
