@@ -7,6 +7,7 @@ declare module "cloudflare:workers" {
   export const env: {
     DB: D1Database;
     BUCKET: R2Bucket;
+    IMAGES?: any;
     ANTHROPIC_API_KEY?: string;
     NEWS_AGENT_MODEL?: string;
     NEWS_AGENT_ENABLED?: string;

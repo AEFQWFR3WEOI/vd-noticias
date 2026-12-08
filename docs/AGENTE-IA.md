@@ -13,8 +13,32 @@ Cada hora en punto, el agente:
    caracteres, cuerpo en párrafos cortos, sección y provincia.
 4. Revisa que la nota no repita frases de las fuentes. Si repite más del 4 %,
    la manda a reescribir.
-5. La guarda como **Borrador**, sin foto y con las fuentes citadas al final.
+5. Busca la imagen (ver abajo) y guarda la nota como **Borrador**, con el
+   crédito de la foto y las fuentes citadas al final.
    **Nunca publica sola.**
+
+## Imágenes
+
+El agente busca la imagen en este orden y usa la primera que encuentre:
+
+1. **Foto oficial de la misma noticia**: Presidencia, Policía, DNCD, Senado,
+   Cámara de Diputados, JCE, COE, Procuraduría y ministerios (Interior y
+   Policía, Salud, Educación, Obras Públicas, Defensa, Turismo, Hacienda,
+   Relaciones Exteriores). Se usa sola y con el crédito de la institución.
+2. **Fotos de uso libre de Wikimedia Commons** de las figuras públicas de la
+   noticia. Si una persona no está, se busca el lugar o la institución
+   (Palacio Nacional, Congreso, la provincia). Solo se usan licencias que
+   permiten el uso en un medio: CC0, dominio público, CC BY y CC BY-SA.
+3. **Collage** de 2 o 3 de esas fotos, sin logo, en 1200 × 675.
+4. **Sin foto** si nada corresponde. El editor la agrega al revisar.
+
+Nunca se toman fotos de otros periódicos ni de Google Imágenes. Nunca se
+buscan fotos de víctimas, detenidos, menores ni particulares. El crédito sale
+debajo de la foto en la noticia. Todas las imágenes quedan guardadas en
+**Fotos y videos**.
+
+Para agregar otra institución, añade una línea en `OFFICIAL_IMAGE_SOURCES`
+(`app/lib/news-images.ts`).
 
 ## Último minuto
 

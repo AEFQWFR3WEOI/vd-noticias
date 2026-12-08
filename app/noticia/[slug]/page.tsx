@@ -25,15 +25,18 @@ type Source = { name: string; url?: string };
 function parseArticleBody(body: string) {
   const paragraphs: string[] = [];
   const sources: Source[] = [];
+  let photoCredit = "";
   for (const block of body.split(/\n+/).map((value) => value.trim()).filter(Boolean)) {
-    if (block.startsWith("Fuente consultada:")) {
+    if (/^Fotos?: /.test(block) && block.length < 400) {
+      photoCredit = block;
+    } else if (block.startsWith("Fuente consultada:")) {
       const [name, url] = block.replace("Fuente consultada:", "").split("|").map((value) => value.trim());
       sources.push({ name, url: /^https?:\/\//.test(url || "") ? url : undefined });
     } else {
       paragraphs.push(block);
     }
   }
-  return { paragraphs, sources };
+  return { paragraphs, sources, photoCredit };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -77,7 +80,7 @@ export default async function ArticlePage({ params }: Props) {
   if (!result) notFound();
   if (result.canonical.slug !== slug) permanentRedirect(`/noticia/${result.canonical.slug}`);
   const article = result.article;
-  const { paragraphs, sources } = parseArticleBody(article.body);
+  const { paragraphs, sources, photoCredit } = parseArticleBody(article.body);
   const mediaKind = getMediaKind(article.heroImageUrl || "");
   const titleSize = article.title.length > 115 ? "article-title--extra-long" : article.title.length > 78 ? "article-title--long" : article.title.length > 55 ? "article-title--medium" : "";
   const [authorName, sameCategory, latestArticles, speechEnabled, ads, mostRead, activePoll] = await Promise.all([
@@ -126,7 +129,7 @@ export default async function ArticlePage({ params }: Props) {
         <p className="article-deck">{article.summary}</p>{speechEnabled && <ListenSummary slug={article.slug} />}
         <div className="article-byline"><div className="avatar article-avatar"><img src="/vd-icon-192.png" alt="VD Noticias" width="96" height="96" /></div><div><b><a href="/autores/redaccion-vd-noticias">{authorName}</a></b><span>Santo Domingo · Publicado <time dateTime={article.publishedAt || article.createdAt}>{formatPublishedDate(article.publishedAt || article.createdAt, true)}</time> · <i>{minutes} min de lectura</i></span>{article.updatedAt !== article.createdAt && <small>Actualizado <time dateTime={article.updatedAt}>{formatPublishedDate(article.updatedAt, true)}</time></small>}</div></div>
         <nav className="vd-share-top" aria-label="Compartir noticia"><ShareButtons variant="bar" url={storyUrl} title={article.title} /></nav>
-        {article.heroImageUrl && <figure className={`article-hero-media ${mediaKind}`}><EditorialMedia src={article.heroImageUrl} alt={article.title} controls priority /></figure>}
+        {article.heroImageUrl && <figure className={`article-hero-media ${mediaKind}`}><EditorialMedia src={article.heroImageUrl} alt={article.title} controls priority />{photoCredit && <figcaption className="article-photo-credit">{photoCredit}</figcaption>}</figure>}
         <div className="article-layout pro-article-layout">
           <aside className="share-rail vd-share-rail"><ShareButtons variant="rail" url={storyUrl} title={article.title} /></aside>
           <div className="article-body">

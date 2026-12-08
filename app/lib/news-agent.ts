@@ -13,6 +13,7 @@
 // Requiere el secreto ANTHROPIC_API_KEY en Cloudflare.
 
 import { PROVINCES } from "./provinces";
+import { findArticleImage } from "./news-images";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type D1 = any;
@@ -222,7 +223,7 @@ export function copiedRatio(draft: string, sources: string[]) {
 
 // ---------- redacción con Claude ----------
 
-export type AgentDraft = { titular: string; resumen: string; cuerpo: string[]; seccion: string; provincia: string; ultima_hora: boolean };
+export type AgentDraft = { titular: string; resumen: string; cuerpo: string[]; seccion: string; provincia: string; ultima_hora: boolean; personas?: string[]; lugar?: string };
 
 const STYLE_GUIDE = `Eres el redactor de VD Noticias (Visión Dominicana TV), un periódico digital de República Dominicana.
 Escribes una nota ORIGINAL a partir de las fuentes que te dan. Reglas:
@@ -238,7 +239,9 @@ Escribes una nota ORIGINAL a partir de las fuentes que te dan. Reglas:
 - No escribas "en conclusión", ni opiniones, ni llamados a la acción.
 - "seccion": una de: ${SECTIONS.join(", ")}.
 - "provincia": el slug de la provincia dominicana donde ocurre el hecho, o "" si es nacional o no se sabe. Opciones: ${PROVINCES.map((province) => province.slug).join(", ")}.
-- "ultima_hora": true solo si es un hecho urgente de las últimas horas.`;
+- "ultima_hora": true solo si es un hecho urgente de las últimas horas.
+- "personas": nombres completos de hasta 3 figuras públicas protagonistas (funcionarios, políticos, deportistas, artistas), para buscar su foto. Nunca víctimas, detenidos, menores ni particulares. Lista vacía si no hay.
+- "lugar": el lugar o la institución más representativa para una foto (por ejemplo "Palacio Nacional Santo Domingo", "Congreso Nacional República Dominicana", "Puerto Plata"). Vacío si no aplica.`;
 
 const DRAFT_TOOL = {
   name: "guardar_borrador",
@@ -252,8 +255,10 @@ const DRAFT_TOOL = {
       seccion: { type: "string", enum: SECTIONS },
       provincia: { type: "string" },
       ultima_hora: { type: "boolean" },
+      personas: { type: "array", items: { type: "string" }, maxItems: 3 },
+      lugar: { type: "string" },
     },
-    required: ["titular", "resumen", "cuerpo", "seccion", "provincia", "ultima_hora"],
+    required: ["titular", "resumen", "cuerpo", "seccion", "provincia", "ultima_hora", "personas", "lugar"],
   },
 };
 
@@ -288,7 +293,7 @@ export const AGENT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS agent_runs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, started_at TEXT NOT NULL, status TEXT NOT NULL, detail TEXT DEFAULT '' NOT NULL, article_id INTEGER)`,
 ];
 
-export type AgentEnv = { DB: D1; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string; NEWS_AGENT_MAX_PER_HOUR?: string };
+export type AgentEnv = { DB: D1; BUCKET?: any; IMAGES?: any; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string; NEWS_AGENT_MAX_PER_HOUR?: string };
 
 // "hourly": la nota fija de cada hora (siempre intenta escribir una).
 // "alert": revisión cada 10 minutos; solo escribe si salió una noticia
@@ -386,17 +391,19 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
     const title = draft.titular.trim().replace(/\.$/, "");
     const summary = draft.resumen.trim();
     const paragraphs = draft.cuerpo.map((paragraph) => paragraph.trim()).filter(Boolean);
-    const body = [...paragraphs, ...material.map((source) => `Fuente consultada: ${source.name} | ${source.link}`)].join("\n\n");
+    // Imagen: foto oficial, fotos libres de Wikimedia o collage. Si no hay, queda sin foto.
+    const image = await findArticleImage(env, { title, items: chosen.items, people: (draft.personas ?? []).filter(Boolean), place: draft.lugar ?? "" }, AGENT_EMAIL).catch(() => null);
+    const body = [...paragraphs, ...(image ? [image.credit] : []), ...material.map((source) => `Fuente consultada: ${source.name} | ${source.link}`)].join("\n\n");
     const categorySlug = SECTIONS.includes(draft.seccion) ? draft.seccion : "nacionales";
     const province = PROVINCES.some((item) => item.slug === draft.provincia) ? draft.provincia : null;
     const now = new Date().toISOString();
     const slug = `${slugify(title) || "noticia"}-${Date.now().toString(36)}`;
 
     const inserted = await db.prepare(`INSERT INTO articles (title, slug, summary, body, category_slug, author_email, hero_image_url, province, status, is_breaking, is_featured, seo_title, seo_description, published_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'draft', ?, 0, ?, ?, NULL, ?, ?) RETURNING id`)
-      .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, province, (draft.ultima_hora || mode === "alert") ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, NULL, ?, ?) RETURNING id`)
+      .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, image?.heroImageUrl ?? null, province, (draft.ultima_hora || mode === "alert") ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
     const articleId = Number(inserted?.id);
-    const note = `${mode === "alert" ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%.`;
+    const note = `${mode === "alert" ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%. ${image ? image.credit : "Sin foto: falta que el editor la agregue."}`;
     await db.batch([
       db.prepare(`INSERT INTO article_revisions (article_id, editor_email, title, body, status, note) VALUES (?, ?, ?, ?, 'draft', ?)`).bind(articleId, AGENT_EMAIL, title, body, note),
       db.prepare(`INSERT INTO audit_log (actor_email, action, entity_type, entity_id, detail) VALUES (?, 'article.created', 'article', ?, 'draft (agente IA)')`).bind(AGENT_EMAIL, String(articleId)),
