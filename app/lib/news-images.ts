@@ -37,6 +37,10 @@ export const OFFICIAL_IMAGE_SOURCES: NewsSource[] = [
   { id: "mitur", name: "Ministerio de Turismo", home: "https://www.mitur.gob.do", feeds: ["https://www.mitur.gob.do/feed/"], official: true },
   { id: "hacienda", name: "Ministerio de Hacienda", home: "https://www.hacienda.gob.do", feeds: ["https://www.hacienda.gob.do/feed/"], official: true },
   { id: "mirex", name: "Ministerio de Relaciones Exteriores", home: "https://mirex.gob.do", feeds: ["https://mirex.gob.do/feed/"], official: true },
+  // Partidos políticos: sus fotos de prensa también se usan directas.
+  { id: "pld", name: "Partido de la Liberación Dominicana (PLD)", home: "https://pld.org.do", feeds: ["https://pld.org.do/feed/"], official: true },
+  { id: "prm", name: "Partido Revolucionario Moderno (PRM)", home: "https://prm.org.do", feeds: ["https://prm.org.do/feed/"], official: true },
+  { id: "fp", name: "Fuerza del Pueblo", home: "https://fuerzadelpueblo.do", feeds: ["https://fuerzadelpueblo.do/feed/"], official: true },
 ];
 
 // Lienzo oscuro de 1200x675 para los collages.
@@ -288,16 +292,27 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
 
   const serperKey = env.SERPER_API_KEY?.trim();
   const usedUrls = new Set<string>();
+  const creditOf = (files: { credit: string }[]) => buildCredit(files.map((file) => file.credit));
+  const save = async (file: { bytes: Uint8Array; type: string }, credit: string) => ({ heroImageUrl: await storeImage(env, file, story.title, credit, uploadedBy), credit });
 
-  // 1. Foto del hecho (va en el círculo de la portada): la oficial y, si no
-  //    hay, Google Imágenes (preferencia por los medios de la nota).
-  let official = await fetchFile(await findOfficialPhoto(story.items, story.title).catch(() => null));
-  if (!official && serperKey) {
-    const hosts = [...new Set(story.items.map((item) => hostOf(item.link)).filter(Boolean))];
-    official = await firstDownload(await googleEventPhotos(serperKey, story.title, hosts).catch(() => []), usedUrls);
+  // 1. Fuente oficial (Presidencia/Palacio Nacional, Policía, DNCD, ministerios,
+  //    Congreso, JCE, partidos...): su foto se usa directa, sola, a 1280x720 con
+  //    el crédito. Esas fotos son para la prensa.
+  const official = await fetchFile(await findOfficialPhoto(story.items, story.title).catch(() => null));
+  if (official) {
+    const credit = creditOf([official]);
+    try { return await save(await renderPortada(env.IMAGES, { people: [], circle: official, credit }), credit); } catch { /* sigue */ }
+    return save(await composeImage(env.IMAGES, [official]).catch(() => official), credit);
   }
-  // 2. Hasta 2 figuras públicas: Google Imágenes y, de respaldo, Instagram,
-  //    YouTube o Wikimedia Commons.
+
+  // 2. Todo lo demás (artistas, sucesos, deportes...): las fotos se buscan en
+  //    Google Imágenes o en Instagram/YouTube/Wikimedia y SIEMPRE se arma la
+  //    portada VD con ellas. Nunca se pone una de esas fotos sola.
+  let eventPhoto: Awaited<ReturnType<typeof fetchFile>> = null;
+  if (serperKey) {
+    const hosts = [...new Set(story.items.map((item) => hostOf(item.link)).filter(Boolean))];
+    eventPhoto = await firstDownload(await googleEventPhotos(serperKey, story.title, hosts).catch(() => []), usedUrls);
+  }
   const people: { bytes: Uint8Array; type: string; credit: string }[] = [];
   for (const person of story.people.slice(0, 3)) {
     if (people.length >= 2) break;
@@ -305,22 +320,15 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
     const file = fromGoogle ?? await fetchFile(await photoOfPerson(env, person));
     if (file) people.push(file);
   }
-  const creditOf = (files: { credit: string }[]) => buildCredit(files.map((file) => file.credit));
-  const save = async (file: { bytes: Uint8Array; type: string }, credit: string) => ({ heroImageUrl: await storeImage(env, file, story.title, credit, uploadedBy), credit });
-
-  // 3. Portada con el diseño VD: personas recortadas + foto del hecho en el círculo.
-  if (people.length) {
-    const used = [...(official ? [official] : []), ...people];
-    const credit = creditOf(used);
-    try {
-      return await save(await renderPortada(env.IMAGES, { people, circle: official, credit }), credit);
-    } catch {
-      try { return await save(await composeImage(env.IMAGES, used), credit); } catch { return save(used[0], creditOf([used[0]])); }
-    }
+  // Sin foto del hecho ni personas: la del lugar, pero también dentro de la portada.
+  if (!eventPhoto && !people.length && story.place) eventPhoto = await fetchFile(await placePhoto(story.place).catch(() => null));
+  const used = [...(eventPhoto ? [eventPhoto] : []), ...people];
+  if (!used.length) return null;
+  const credit = creditOf(used);
+  try {
+    return await save(await renderPortada(env.IMAGES, { people, circle: eventPhoto, credit }), credit);
+  } catch {
+    // Si la portada no se pudo dibujar, la nota queda sin foto para el editor.
+    return null;
   }
-  // 4. Sin personas: la foto oficial o, si no hay, la del lugar.
-  const single = official ?? (story.place ? await fetchFile(await placePhoto(story.place).catch(() => null)) : null);
-  if (!single) return null;
-  const file = await composeImage(env.IMAGES, [single]).catch(() => single);
-  return save(file, creditOf([single]));
 }
