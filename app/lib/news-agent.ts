@@ -20,7 +20,9 @@ type D1 = any;
 
 export const AGENT_EMAIL = "agente-ia@visiondominicanatv.com";
 const USER_AGENT = "Mozilla/5.0 (compatible; VDNoticiasBot/1.0; +https://visiondominicanatv.com)";
-const DEFAULT_MODEL = "claude-sonnet-5-5";
+// Haiku 5.5: barato (unos 0,2 centavos por nota) y acepta la herramienta obligatoria.
+// Sonnet 5.5 y Opus 5.5 rechazan tool_choice forzado, por eso no se usan aquí.
+const DEFAULT_MODEL = "claude-haiku-5-5";
 
 export type NewsSource = { id: string; name: string; home: string; feeds: string[]; official?: boolean };
 
@@ -279,10 +281,48 @@ async function writeWithClaude(apiKey: string, model: string, sources: { name: s
     signal: AbortSignal.timeout(120000),
   });
   if (!response.ok) throw new Error(`Claude respondió ${response.status}: ${(await response.text()).slice(0, 300)}`);
-  const data = (await response.json()) as { content: { type: string; input?: AgentDraft }[] };
-  const draft = data.content.find((block) => block.type === "tool_use")?.input;
-  if (!draft?.titular || !Array.isArray(draft.cuerpo)) throw new Error("Claude no devolvió una nota válida");
+  const data = (await response.json()) as { stop_reason?: string; content: { type: string; input?: unknown }[] };
+  if (data.stop_reason === "refusal") throw new Error("Claude no quiso redactar este hecho (filtro de seguridad)");
+  const raw = data.content.find((block) => block.type === "tool_use")?.input;
+  const draft = normalizeDraft(raw);
+  if (!draft) throw new Error(`Claude no devolvió una nota válida (stop_reason: ${data.stop_reason ?? "?"}; ${JSON.stringify(raw ?? data.content.map((block) => block.type)).slice(0, 300)})`);
   return draft;
+}
+
+// Algunos modelos devuelven listas como texto JSON o el cuerpo en un solo texto: se corrige aquí.
+function parseMaybeJson(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const text = value.trim();
+  if (!/^[[{]/.test(text)) return value;
+  try { return JSON.parse(text); } catch { return value; }
+}
+
+export function normalizeDraft(raw: unknown): AgentDraft | null {
+  let input = parseMaybeJson(raw) as Record<string, unknown> | null;
+  if (!input || typeof input !== "object") return null;
+  if (!input.titular) {
+    for (const key of ["borrador", "nota", "draft", "input"]) {
+      const inner = parseMaybeJson(input[key]);
+      if (inner && typeof inner === "object" && (inner as Record<string, unknown>).titular) { input = inner as Record<string, unknown>; break; }
+    }
+  }
+  const titular = typeof input.titular === "string" ? input.titular.trim() : "";
+  let cuerpo = parseMaybeJson(input.cuerpo);
+  if (typeof cuerpo === "string") cuerpo = cuerpo.split(/\n+/);
+  const paragraphs = Array.isArray(cuerpo) ? cuerpo.map((paragraph) => String(paragraph ?? "").trim()).filter(Boolean) : [];
+  if (!titular || !paragraphs.length) return null;
+  const personas = parseMaybeJson(input.personas);
+  const resumen = typeof input.resumen === "string" && input.resumen.trim() ? input.resumen.trim() : paragraphs[0].slice(0, 170);
+  return {
+    titular,
+    resumen,
+    cuerpo: paragraphs,
+    seccion: typeof input.seccion === "string" ? input.seccion : "nacionales",
+    provincia: typeof input.provincia === "string" ? input.provincia : "",
+    ultima_hora: input.ultima_hora === true || input.ultima_hora === "true",
+    personas: (Array.isArray(personas) ? personas.filter((person) => person && typeof person === "object" && typeof (person as { nombre?: unknown }).nombre === "string") : []) as AgentDraft["personas"],
+    lugar: typeof input.lugar === "string" ? input.lugar : "",
+  };
 }
 
 // ---------- ejecución ----------
@@ -382,11 +422,16 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
     if (!chosen) return await finish({ status: "skipped", detail: `No se pudo leer el texto de los hechos principales (${all.length} notas leídas)` });
 
     const model = env.NEWS_AGENT_MODEL || DEFAULT_MODEL;
-    let draft = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material);
+    // Si la respuesta llega mal (error pasajero o formato raro), se intenta una vez más.
+    let draft = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material)
+      .catch(() => writeWithClaude(env.ANTHROPIC_API_KEY!, model, material, 'Responde solo con la herramienta guardar_borrador y todos sus campos. "cuerpo" es una lista de párrafos.'));
     let ratio = copiedRatio(draft.cuerpo.join(" "), material.map((source) => source.text));
     if (ratio > 0.04) {
-      draft = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material, `Tu versión anterior repetía frases de las fuentes (${Math.round(ratio * 100)}%). Reescribe todo con palabras y orden propios.`);
-      ratio = copiedRatio(draft.cuerpo.join(" "), material.map((source) => source.text));
+      const rewritten = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material, `Tu versión anterior repetía frases de las fuentes (${Math.round(ratio * 100)}%). Reescribe todo con palabras y orden propios.`).catch(() => null);
+      if (rewritten) {
+        const rewrittenRatio = copiedRatio(rewritten.cuerpo.join(" "), material.map((source) => source.text));
+        if (rewrittenRatio <= ratio) { draft = rewritten; ratio = rewrittenRatio; }
+      }
     }
 
     const title = draft.titular.trim().replace(/\.$/, "");
