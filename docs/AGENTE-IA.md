@@ -34,26 +34,64 @@ oficial o la del lugar, sola.
 2 y la foto del círculo), escribe el crédito y el sistema arma la portada con
 el mismo diseño. La portada queda puesta como foto principal.
 
-1. **Foto oficial de la noticia**: Presidencia, Policía, DNCD, Senado,
-   Cámara, JCE, COE, Procuraduría y ministerios.
+Las fotos se buscan en este orden:
+
+1. **Foto del hecho** (la del círculo de la portada, o la foto sola si no hay
+   personas):
+   - primero la **foto oficial** de la noticia: Presidencia, Policía, DNCD,
+     Senado, Cámara, JCE, COE, Procuraduría y ministerios;
+   - si no hay, **Google Imágenes**, con las palabras clave del titular más
+     «República Dominicana». Primero busca fotos de las últimas 24 horas y, si
+     no sale nada útil, sin límite de fecha. Prefiere las fotos de los medios
+     de donde salió la noticia. La foto tiene que medir al menos 600 px de ancho.
 2. **Foto de cada figura pública de la noticia**, aunque esté acusada o
-   detenida. Se busca en este orden:
-   - **Instagram** de la persona, con la API oficial de Meta. Se verifica que
-     la cuenta sea suya (nombre y al menos 5,000 seguidores).
-   - **Canal de YouTube** oficial, con la API de YouTube (al menos 10,000
-     suscriptores).
-   - **Wikimedia Commons** (solo licencias libres).
+   detenida:
+   - **Google Imágenes** con su nombre completo entre comillas (y su nombre
+     artístico, si tiene). Escoge retratos: al menos 500 px de alto, mejor
+     verticales o cuadrados, y que el título o la página nombre a la persona;
+   - si Google no da nada útil, o falta la clave de Google: su **Instagram**
+     (API de Meta, cuenta verificada por nombre y con al menos 5,000
+     seguidores), su **canal de YouTube** (al menos 10,000 suscriptores) o
+     **Wikimedia Commons** (solo licencias libres).
 3. **El lugar o la institución** (Wikimedia Commons) si faltan imágenes.
 4. **Sin foto** si nada corresponde.
 
+De Google nunca se toman fotos de bancos de imágenes o con marca de agua
+(Shutterstock, Getty, iStock, Alamy, Dreamstime, 123RF, Depositphotos, Adobe
+Stock), ni de Pinterest, Facebook, X/Twitter o TikTok, ni logos o escudos. El
+agente descarga la foto para comprobar que es una imagen válida; si falla,
+prueba la siguiente (máximo 6 intentos por foto).
+
 Nunca se buscan fotos de particulares, víctimas ni menores. El crédito sale
-debajo de la foto, por ejemplo: "Fotos: Procuraduría General de la República;
-Instagram @lilnaay".
+debajo de la foto con el nombre del medio de donde viene cada una, sin
+repetir, por ejemplo: "Fotos: Hoy; El Nacional; Diario Libre; El Día". Los
+nombres de los medios dominicanos están en `MEDIA_NAMES`
+(`app/lib/google-images.ts`).
+
+**Revisa siempre la foto antes de publicar.** Las fotos de Google pertenecen
+a sus medios: el agente da el crédito, pero el editor decide si la usa o
+pone una propia.
 
 En casos judiciales, el agente redacta con presunción de inocencia
 ("presuntamente", "según el Ministerio Público").
 
-### Conectar Instagram (recomendado)
+### Conectar Google Imágenes (Serper)
+
+La API oficial de Google para buscar imágenes no acepta clientes nuevos y se
+apaga el 1 de enero de 2027. Por eso el agente usa **Serper.dev**, que
+devuelve los mismos resultados de Google Imágenes:
+
+1. Entra en <https://serper.dev> y crea una cuenta (trae búsquedas gratis
+   para empezar; después se compran créditos).
+2. En el panel de Serper, copia tu **API Key**.
+3. En Cloudflare: **Workers & Pages → vd-noticias → Settings → Variables and
+   Secrets → Add**. Tipo **Secret**, nombre `SERPER_API_KEY`, y pega la clave.
+
+Cada nota usa entre 1 y 4 búsquedas (la foto del hecho y una por persona).
+Sin esta clave, el agente sigue con la foto oficial, Instagram, YouTube y
+Wikimedia Commons.
+
+### Conectar Instagram (respaldo para fotos de personas)
 
 La API de Meta lee las publicaciones públicas de cuentas profesionales
 (artistas, creadores, empresas). Se conecta desde la cuenta de Instagram de
@@ -67,14 +105,15 @@ VD, que tiene que ser profesional y estar enlazada a la página de Facebook:
 4. En Cloudflare, agrega el secreto `INSTAGRAM_ACCESS_TOKEN` (el token) y la
    variable `INSTAGRAM_BUSINESS_ID` (el ID).
 
-### Conectar YouTube (gratis)
+### Conectar YouTube (respaldo, gratis)
 
 1. En <https://console.cloud.google.com>, activa "YouTube Data API v3" y crea
    una clave de API.
 2. En Cloudflare, agrega el secreto `YOUTUBE_API_KEY`.
 
-El panel **Agente IA** muestra si cada una está conectada. Sin ellas, el
-agente usa Wikimedia Commons.
+El panel **Agente IA** muestra si Google (Serper), Instagram y YouTube están
+conectados. Instagram y YouTube son el respaldo de Google para las fotos de
+personas; sin ninguno, el agente usa Wikimedia Commons.
 
 Para agregar otra institución, añade una línea en `OFFICIAL_IMAGE_SOURCES`
 (`app/lib/news-images.ts`).

@@ -15,5 +15,6 @@ declare module "cloudflare:workers" {
     INSTAGRAM_ACCESS_TOKEN?: string;
     INSTAGRAM_BUSINESS_ID?: string;
     YOUTUBE_API_KEY?: string;
+    SERPER_API_KEY?: string;
   };
 }

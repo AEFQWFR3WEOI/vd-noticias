@@ -294,7 +294,7 @@ export const AGENT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS agent_runs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, started_at TEXT NOT NULL, status TEXT NOT NULL, detail TEXT DEFAULT '' NOT NULL, article_id INTEGER)`,
 ];
 
-export type AgentEnv = { DB: D1; BUCKET?: any; IMAGES?: any; INSTAGRAM_ACCESS_TOKEN?: string; INSTAGRAM_BUSINESS_ID?: string; YOUTUBE_API_KEY?: string; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string; NEWS_AGENT_MAX_PER_HOUR?: string };
+export type AgentEnv = { DB: D1; BUCKET?: any; IMAGES?: any; INSTAGRAM_ACCESS_TOKEN?: string; INSTAGRAM_BUSINESS_ID?: string; YOUTUBE_API_KEY?: string; SERPER_API_KEY?: string; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string; NEWS_AGENT_MAX_PER_HOUR?: string };
 
 // "hourly": la nota fija de cada hora (siempre intenta escribir una).
 // "alert": revisión cada 10 minutos; solo escribe si salió una noticia
