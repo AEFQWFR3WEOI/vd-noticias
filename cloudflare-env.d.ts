@@ -10,5 +10,6 @@ declare module "cloudflare:workers" {
     ANTHROPIC_API_KEY?: string;
     NEWS_AGENT_MODEL?: string;
     NEWS_AGENT_ENABLED?: string;
+    NEWS_AGENT_MAX_PER_HOUR?: string;
   };
 }

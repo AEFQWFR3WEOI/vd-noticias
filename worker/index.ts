@@ -10,6 +10,7 @@ interface Env {
   ANTHROPIC_API_KEY?: string;
   NEWS_AGENT_MODEL?: string;
   NEWS_AGENT_ENABLED?: string;
+  NEWS_AGENT_MAX_PER_HOUR?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -68,8 +69,12 @@ const worker = {
 
   // Agente de redacción: cada hora deja una noticia nueva como borrador.
   // El horario está en wrangler.jsonc ("triggers").
-  async scheduled(_controller: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(runNewsAgent(env, "cron").then((result) => console.log("[agente-ia]", result.status, result.detail)));
+  // Cada 10 minutos revisa las fuentes: a la hora en punto escribe la nota fija;
+  // en las demás revisiones solo escribe si salió una noticia de último minuto.
+  async scheduled(controller: { scheduledTime: number }, env: Env, ctx: ExecutionContext): Promise<void> {
+    const minute = new Date(controller.scheduledTime).getUTCMinutes();
+    const mode = minute < 5 ? "hourly" : "alert";
+    ctx.waitUntil(runNewsAgent(env, mode === "hourly" ? "cada hora" : "último minuto", mode).then((result) => console.log("[agente-ia]", mode, result.status, result.detail)));
   },
 };
 

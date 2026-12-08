@@ -31,9 +31,10 @@
     }
   ],
 
-  // Agente de redacción IA: se ejecuta cada hora en punto y deja un borrador.
+  // Agente de redacción IA: revisa las fuentes cada 10 minutos. A la hora en
+  // punto deja la nota fija; en las demás revisiones, solo si hay último minuto.
   // Necesita el secreto ANTHROPIC_API_KEY (panel de Cloudflare → Settings → Variables).
-  "triggers": { "crons": ["0 * * * *"] },
+  "triggers": { "crons": ["*/10 * * * *"] },
 
   // Optimización de imágenes (/_vinext/image).
   "images": { "binding": "IMAGES" }

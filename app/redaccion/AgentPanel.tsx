@@ -43,6 +43,7 @@ export default function AgentPanel({ isAdmin }: { isAdmin: boolean }) {
     <div className="agent-panel">
       <p className="rd-note">
         Cada hora en punto el agente lee las fuentes, escoge el hecho más importante que aún no cubrimos y lo redacta al estilo VD.
+        Además, cada 10 minutos vigila las fuentes: si sale una noticia de último minuto (en dos medios o más, o de una fuente oficial), la redacta enseguida.
         La nota queda como <b>Borrador</b> en Noticias, sin foto: revísala, ponle una imagen propia y publícala.
       </p>
       {!status.configured && <p className="rd-note is-warning">Falta la clave de Claude: agrega el secreto <code>ANTHROPIC_API_KEY</code> en Cloudflare.</p>}

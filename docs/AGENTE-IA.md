@@ -16,6 +16,18 @@ Cada hora en punto, el agente:
 5. La guarda como **Borrador**, sin foto y con las fuentes citadas al final.
    **Nunca publica sola.**
 
+## Último minuto
+
+Además de la nota de cada hora, el agente revisa las fuentes **cada 10
+minutos**. Si sale una noticia importante nueva, la redacta en ese momento y
+la marca como «Último minuto». Cuenta como importante si ya la publican 2
+medios o más, o si viene de Presidencia, Policía o DNCD, siempre que tenga
+menos de 75 minutos.
+
+Una noticia que solo publica un medio espera a la nota de la hora. Para no
+llenar la redacción, el agente escribe como máximo 3 notas por hora en este
+modo. El límite se cambia con la variable `NEWS_AGENT_MAX_PER_HOUR`.
+
 Los borradores salen en **Sala de redacción → Noticias** con la etiqueta
 «Agente IA». El editor revisa el texto, le pone una foto propia y publica.
 

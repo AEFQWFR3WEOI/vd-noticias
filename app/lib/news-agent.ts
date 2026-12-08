@@ -288,18 +288,35 @@ export const AGENT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS agent_runs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, started_at TEXT NOT NULL, status TEXT NOT NULL, detail TEXT DEFAULT '' NOT NULL, article_id INTEGER)`,
 ];
 
-export type AgentEnv = { DB: D1; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string };
+export type AgentEnv = { DB: D1; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string; NEWS_AGENT_MAX_PER_HOUR?: string };
+
+// "hourly": la nota fija de cada hora (siempre intenta escribir una).
+// "alert": revisión cada 10 minutos; solo escribe si salió una noticia
+// importante nueva (en 2 o más medios, o de una fuente oficial, y reciente).
+export type AgentMode = "hourly" | "alert";
+
+export function isBreakingCluster(cluster: { items: FeedItem[] }, now = Date.now()) {
+  const dated = cluster.items.map((item) => item.date).filter((date): date is number => date !== null);
+  const newest = dated.length ? Math.max(...dated) : null;
+  const sources = new Set(cluster.items.map((item) => item.sourceId)).size;
+  const official = cluster.items.some((item) => item.official);
+  if (newest !== null) return now - newest < 75 * 60_000 && (sources >= 2 || official);
+  // Sin fecha (portadas sin RSS): solo cuenta si ya lo publican 2 medios.
+  return sources >= 2;
+}
 export type AgentResult = { status: "ok" | "skipped" | "error"; detail: string; articleId?: number };
 
 function slugify(value: string) {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90);
 }
 
-export async function runNewsAgent(env: AgentEnv, trigger = "cron"): Promise<AgentResult> {
+export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentMode = "hourly"): Promise<AgentResult> {
   const db = env.DB;
   await db.batch(AGENT_SCHEMA.map((statement) => db.prepare(statement)));
   const startedAt = new Date().toISOString();
   const finish = async (result: AgentResult) => {
+    // Las revisiones de alerta sin novedad no se anotan, para no llenar el historial.
+    if (mode === "alert" && result.status === "skipped") return result;
     await db.prepare(`INSERT INTO agent_runs (started_at, status, detail, article_id) VALUES (?, ?, ?, ?)`).bind(startedAt, result.status, `[${trigger}] ${result.detail}`.slice(0, 900), result.articleId ?? null).run();
     await db.prepare(`DELETE FROM agent_runs WHERE id NOT IN (SELECT id FROM agent_runs ORDER BY id DESC LIMIT 200)`).run();
     await db.prepare(`DELETE FROM agent_seen WHERE seen_at < ?`).bind(new Date(Date.now() - 10 * 86400_000).toISOString()).run();
@@ -322,7 +339,14 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron"): Promise<Age
     const recentTitles = ((await db.prepare(`SELECT title FROM articles WHERE created_at > ? OR published_at > ?`).bind(new Date(Date.now() - 48 * 3600_000).toISOString().replace("T", " ").slice(0, 19), new Date(Date.now() - 48 * 3600_000).toISOString()).all()).results as { title: string }[]).map((row) => row.title);
     const covered = [...recentTitles, ...seenRows.filter((row) => row.article_id).map((row) => row.title)].map(titleTokens);
 
-    const clusters = clusterItems(fresh).filter((cluster) => !covered.some((tokens) => similarity(tokens, cluster.tokens) >= 0.5));
+    let clusters = clusterItems(fresh).filter((cluster) => !covered.some((tokens) => similarity(tokens, cluster.tokens) >= 0.5));
+    if (mode === "alert") {
+      clusters = clusters.filter((cluster) => isBreakingCluster(cluster));
+      if (!clusters.length) return await finish({ status: "skipped", detail: "Sin noticias nuevas de último minuto" });
+      const limit = Math.max(1, Number(env.NEWS_AGENT_MAX_PER_HOUR) || 3);
+      const lastHour = await db.prepare(`SELECT count(*) AS total FROM articles WHERE author_email = ? AND created_at > ?`).bind(AGENT_EMAIL, new Date(Date.now() - 3600_000).toISOString()).first();
+      if (Number(lastHour?.total ?? 0) >= limit) return await finish({ status: "skipped", detail: `Límite de ${limit} notas por hora alcanzado` });
+    }
     if (!clusters.length) return await finish({ status: "skipped", detail: `Sin hechos nuevos (${all.length} notas leídas)` });
 
     const markSeen = async (cluster: Cluster, articleId: number | null) => {
@@ -370,9 +394,9 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron"): Promise<Age
 
     const inserted = await db.prepare(`INSERT INTO articles (title, slug, summary, body, category_slug, author_email, hero_image_url, province, status, is_breaking, is_featured, seo_title, seo_description, published_at, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'draft', ?, 0, ?, ?, NULL, ?, ?) RETURNING id`)
-      .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, province, draft.ultima_hora ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
+      .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, province, (draft.ultima_hora || mode === "alert") ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
     const articleId = Number(inserted?.id);
-    const note = `Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%.`;
+    const note = `${mode === "alert" ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%.`;
     await db.batch([
       db.prepare(`INSERT INTO article_revisions (article_id, editor_email, title, body, status, note) VALUES (?, ?, ?, ?, 'draft', ?)`).bind(articleId, AGENT_EMAIL, title, body, note),
       db.prepare(`INSERT INTO audit_log (actor_email, action, entity_type, entity_id, detail) VALUES (?, 'article.created', 'article', ?, 'draft (agente IA)')`).bind(AGENT_EMAIL, String(articleId)),
