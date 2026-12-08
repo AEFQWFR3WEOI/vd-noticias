@@ -76,11 +76,13 @@ export function buildPortadaSvg(input: PortadaInput) {
     if (person.cutout) {
       parts.push(`<image href="${dataUri(person)}" x="${slot.x}" y="${top}" width="${slot.w}" height="${height}" preserveAspectRatio="xMidYMax meet" filter="url(#${secondary ? "grayshadow" : "shadow"})"/>`);
     } else {
-      // Sin recorte: la foto se funde con el fondo por los bordes.
+      // Sin recorte: la foto va en un recuadro con borde blanco y sombra
+      // (nunca con bordes difuminados).
       const id = `p${index}`;
-      parts.push(`<mask id="${id}x" maskUnits="userSpaceOnUse" x="${slot.x}" y="${top}" width="${slot.w}" height="${height}"><rect x="${slot.x}" y="${top}" width="${slot.w}" height="${height}" fill="url(#fadeX)"/></mask>`);
-      parts.push(`<mask id="${id}y" maskUnits="userSpaceOnUse" x="${slot.x}" y="${top}" width="${slot.w}" height="${height}"><rect x="${slot.x}" y="${top}" width="${slot.w}" height="${height}" fill="url(#fadeY)"/></mask>`);
-      parts.push(`<g mask="url(#${id}x)"><g mask="url(#${id}y)"><image href="${dataUri(person)}" x="${slot.x}" y="${top}" width="${slot.w}" height="${height}" preserveAspectRatio="xMidYMin slice"${secondary ? ` filter="url(#gray)"` : ""}/></g></g>`);
+      const fx = slot.x + 24, fy = top + 24, fw = slot.w - 48, fh = height - 72;
+      parts.push(`<clipPath id="${id}c"><rect x="${fx}" y="${fy}" width="${fw}" height="${fh}"/></clipPath>`);
+      parts.push(`<rect x="${fx - 8}" y="${fy - 8}" width="${fw + 16}" height="${fh + 16}" fill="#fff" filter="url(#shadow)"/>`);
+      parts.push(`<image href="${dataUri(person)}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="xMidYMin slice" clip-path="url(#${id}c)"${secondary ? ` filter="url(#gray)"` : ""}/>`);
     }
   });
 
@@ -141,12 +143,26 @@ async function viaImages(images: any, image: PortadaImage, transform: Record<str
   return new Uint8Array(await result.response().arrayBuffer());
 }
 
+// Quita el fondo de la foto de una persona. Devuelve la imagen recortada o el motivo.
+export async function cutoutPerson(images: any, person: PortadaImage): Promise<{ image: PortadaImage | null; error?: string }> {
+  if (!images) return { image: null, error: "sin servicio de imágenes" };
+  try {
+    const cut = await viaImages(images, person, { height: 900, fit: "scale-down", segment: "foreground" }, "image/png");
+    if (hasAlpha(cut)) return { image: { bytes: cut, type: "image/png", cutout: true } };
+    return { image: null, error: "el recorte no trajo transparencia" };
+  } catch (error) {
+    return { image: null, error: String(error instanceof Error ? error.message : error).slice(0, 120) };
+  }
+}
+
 // Prepara las fotos (tamaño, formato y recorte de personas) y dibuja la portada.
 export async function renderPortada(images: any, input: PortadaInput, render: SvgRenderer = renderWithResvg): Promise<{ bytes: Uint8Array; type: string }> {
   const people: PortadaImage[] = [];
   const sources = input.people.slice(0, 2);
   const slots = personSlots(sources.length, Boolean(input.circle));
   for (const [index, person] of sources.entries()) {
+    // Ya viene recortada (news-images.ts prueba varias fotos hasta lograrlo).
+    if (person.cutout) { people.push(person); continue; }
     if (!images) { people.push({ ...person, cutout: hasAlpha(person.bytes) }); continue; }
     try {
       // Recorte de la persona (quita el fondo). Si el servicio no lo hace, se
