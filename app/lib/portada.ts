@@ -38,7 +38,17 @@ const escapeXml = (value: string) => value.replace(/[<>&"']/g, (char) => ({ "<":
 // ¿Es un PNG con transparencia (persona ya recortada)?
 export function hasAlpha(bytes: Uint8Array) {
   const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
-  return isPng && (bytes[25] === 6 || bytes[25] === 4);
+  if (!isPng) return false;
+  if (bytes[25] === 6 || bytes[25] === 4) return true;
+  // PNG con paleta (o RGB): es transparente si trae el bloque tRNS antes de los datos.
+  for (let index = 8; index + 8 <= bytes.length; ) {
+    const length = ((bytes[index] << 24) | (bytes[index + 1] << 16) | (bytes[index + 2] << 8) | bytes[index + 3]) >>> 0;
+    const name = String.fromCharCode(bytes[index + 4], bytes[index + 5], bytes[index + 6], bytes[index + 7]);
+    if (name === "tRNS") return true;
+    if (name === "IDAT" || name === "IEND") return false;
+    index += 12 + length;
+  }
+  return false;
 }
 
 export function buildPortadaSvg(input: PortadaInput) {
@@ -149,7 +159,8 @@ export async function cutoutPerson(images: any, person: PortadaImage): Promise<{
   try {
     const cut = await viaImages(images, person, { height: 900, fit: "scale-down", segment: "foreground" }, "image/png");
     if (hasAlpha(cut)) return { image: { bytes: cut, type: "image/png", cutout: true } };
-    return { image: null, error: "el recorte no trajo transparencia" };
+    const kind = cut[0] === 0x89 && cut[1] === 0x50 ? `PNG tipo ${cut[25]}` : `formato ${Array.from(cut.slice(0, 4)).join(",")}`;
+    return { image: null, error: `el recorte no trajo transparencia (${kind}, ${cut.length} bytes)` };
   } catch (error) {
     return { image: null, error: String(error instanceof Error ? error.message : error).slice(0, 120) };
   }
