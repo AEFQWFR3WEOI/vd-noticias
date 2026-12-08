@@ -36,6 +36,9 @@
   // Necesita el secreto ANTHROPIC_API_KEY (panel de Cloudflare → Settings → Variables).
   "triggers": { "crons": ["*/10 * * * *"] },
 
+  // El motor de dibujo de las portadas (resvg) es un módulo WebAssembly.
+  "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }],
+
   // Optimización de imágenes (/_vinext/image).
   "images": { "binding": "IMAGES" }
 }

@@ -7,9 +7,11 @@
 //      detenida): de su Instagram (API oficial de Meta), de su canal de YouTube
 //      (API oficial) o de Wikimedia Commons. Nunca de particulares ni menores.
 //   3. Si faltan imágenes, el lugar o la institución (Wikimedia Commons).
-//   4. Con 2 o 3 imágenes se arma un collage (sin logo); con 1, va sola.
+//   4. Con personas: portada con el diseño VD (ver portada.ts), sin logo.
+//      Sin personas: la foto oficial o la del lugar, sola.
 //   4. Si no hay nada que corresponda, la nota queda sin foto para el editor.
 
+import { renderPortada } from "./portada";
 import { parseFeed, parseHomepageLinks, similarity, titleTokens, type FeedItem, type NewsSource } from "./news-agent";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -230,7 +232,7 @@ export async function composeImage(images: any, files: { bytes: Uint8Array; type
   return { bytes: new Uint8Array(await result.response().arrayBuffer()), type: "image/jpeg" };
 }
 
-async function storeImage(env: ImageEnv, file: { bytes: Uint8Array; type: string }, title: string, credit: string, uploadedBy: string) {
+export async function storeImage(env: ImageEnv, file: { bytes: Uint8Array; type: string }, title: string, credit: string, uploadedBy: string) {
   const extension = file.type.includes("png") ? "png" : file.type.includes("webp") ? "webp" : "jpg";
   const objectKey = `media/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}-agente.${extension}`;
   await env.BUCKET.put(objectKey, file.bytes, { httpMetadata: { contentType: file.type } });
@@ -243,30 +245,36 @@ export type StoryForImage = { title: string; items: FeedItem[]; people: StoryPer
 
 export async function findArticleImage(env: ImageEnv, story: StoryForImage, uploadedBy: string): Promise<{ heroImageUrl: string; credit: string } | null> {
   if (!env.BUCKET) return null;
-  const found: FoundImage[] = [];
-  const add = (photo: FoundImage | null) => { if (photo && !found.some((other) => other.url === photo.url)) found.push(photo); };
+  const fetchFile = async (photo: FoundImage | null) => {
+    if (!photo) return null;
+    try { return { ...(await download(photo.url)), credit: photo.credit.replace(/^Fotos?: /, "") }; } catch { return null; }
+  };
 
-  // 1. Foto oficial de la noticia.
-  add(await findOfficialPhoto(story.items, story.title).catch(() => null));
-  // 2. Las personas públicas (hasta completar 3 imágenes).
+  // 1. Foto oficial del hecho (va en el círculo de la portada).
+  const official = await fetchFile(await findOfficialPhoto(story.items, story.title).catch(() => null));
+  // 2. Hasta 2 figuras públicas.
+  const people: { bytes: Uint8Array; type: string; credit: string }[] = [];
   for (const person of story.people.slice(0, 3)) {
-    if (found.length >= 3) break;
-    add(await photoOfPerson(env, person));
+    if (people.length >= 2) break;
+    const file = await fetchFile(await photoOfPerson(env, person));
+    if (file) people.push(file);
   }
-  // 3. El lugar, si todavía hay menos de 2 imágenes.
-  if (found.length < 2 && story.place) add(await placePhoto(story.place).catch(() => null));
+  const creditOf = (files: { credit: string }[]) => `${files.length > 1 ? "Fotos" : "Foto"}: ${[...new Set(files.map((file) => file.credit))].join("; ")}`;
+  const save = async (file: { bytes: Uint8Array; type: string }, credit: string) => ({ heroImageUrl: await storeImage(env, file, story.title, credit, uploadedBy), credit });
 
-  const files: { bytes: Uint8Array; type: string }[] = [];
-  const credits: string[] = [];
-  for (const photo of found) {
-    try { files.push(await download(photo.url)); credits.push(photo.credit.replace(/^Fotos?: /, "")); } catch { /* se omite */ }
+  // 3. Portada con el diseño VD: personas recortadas + foto del hecho en el círculo.
+  if (people.length) {
+    const used = [...(official ? [official] : []), ...people];
+    const credit = creditOf(used);
+    try {
+      return await save(await renderPortada(env.IMAGES, { people, circle: official, credit }), credit);
+    } catch {
+      try { return await save(await composeImage(env.IMAGES, used), credit); } catch { return save(used[0], creditOf([used[0]])); }
+    }
   }
-  if (!files.length) return null;
-
-  // 4. Collage (2 o 3 fotos) o foto sola. Si el collage falla, se usa la primera.
-  let file: { bytes: Uint8Array; type: string };
-  let usedCredits = credits;
-  try { file = await composeImage(env.IMAGES, files); } catch { file = files[0]; usedCredits = credits.slice(0, 1); }
-  const credit = `${usedCredits.length > 1 ? "Fotos" : "Foto"}: ${usedCredits.join("; ")}`;
-  return { heroImageUrl: await storeImage(env, file, story.title, credit, uploadedBy), credit };
+  // 4. Sin personas: la foto oficial o, si no hay, la del lugar.
+  const single = official ?? (story.place ? await fetchFile(await placePhoto(story.place).catch(() => null)) : null);
+  if (!single) return null;
+  const file = await composeImage(env.IMAGES, [single]).catch(() => single);
+  return save(file, creditOf([single]));
 }

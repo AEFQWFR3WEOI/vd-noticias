@@ -19,8 +19,20 @@ Cada hora en punto, el agente:
 
 ## Imágenes
 
-El agente junta hasta 3 imágenes y arma un collage sin logo (1200 × 675).
-Con una sola imagen, la usa sola.
+Cuando la noticia tiene figuras públicas, el agente arma una **portada con
+el diseño VD, sin logo** (1280 × 720): fondo rojo oscuro con la foto del
+hecho difuminada, una o dos personas recortadas (la segunda en blanco y
+negro), la foto oficial del hecho en un círculo con borde blanco y el
+crédito abajo a la izquierda. El diseño está en `app/lib/portada.ts`.
+
+Si Cloudflare no puede quitar el fondo de una foto, la persona se funde con
+el fondo por los bordes. Si la noticia no tiene personas, se usa la foto
+oficial o la del lugar, sola.
+
+**Hacer portada a mano:** en el editor de cada noticia hay un recuadro
+«Hacer portada». El editor sube las fotos que él escoja (persona 1, persona
+2 y la foto del círculo), escribe el crédito y el sistema arma la portada con
+el mismo diseño. La portada queda puesta como foto principal.
 
 1. **Foto oficial de la noticia**: Presidencia, Policía, DNCD, Senado,
    Cámara, JCE, COE, Procuraduría y ministerios.
