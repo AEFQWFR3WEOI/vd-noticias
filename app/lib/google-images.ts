@@ -24,7 +24,13 @@ export type GooglePerson = { name: string; artisticName?: string };
 export const SERPER_IMAGES_URL = "https://google.serper.dev/images";
 
 // Logos, escudos e íconos: no sirven como foto (la misma regla que extractOgImage).
-export const LOGO_PATTERN = /logo|favicon|default|placeholder|share-image|escudo/i;
+// Se mira solo el nombre del archivo, no toda la dirección: muchos sitios del
+// gobierno (Drupal) guardan todas sus fotos en /sites/default/files/, y eso no es un logo.
+const LOGO_WORDS = /logo|favicon|default|placeholder|share-image|escudo/i;
+function fileNameOf(url: string) {
+  try { return decodeURIComponent(new URL(url).pathname.split("/").pop() ?? ""); } catch { return url; }
+}
+export const LOGO_PATTERN = { test: (url: string) => LOGO_WORDS.test(fileNameOf(url)) };
 
 // Bancos de imágenes (marca de agua) y sitios que no dan la imagen directa.
 const BLOCKED_HOSTS = [
