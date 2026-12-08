@@ -1,17 +1,22 @@
 // Imágenes para las notas del agente IA.
 //
 // Orden de búsqueda (se usa la primera opción que funcione):
-//   1. Foto oficial de la misma noticia: Presidencia, Policía, DNCD, ministerios,
-//      Senado, Cámara de Diputados, JCE, COE, Procuraduría.
+//   1. Foto del hecho (va en el círculo de la portada): la foto oficial de la
+//      misma noticia (Presidencia, Policía, DNCD, ministerios, Senado, Cámara,
+//      JCE, COE, Procuraduría); si no hay, Google Imágenes (Serper) con el
+//      titular + "República Dominicana", primero de las últimas 24 horas y de
+//      los medios de la nota.
 //   2. Foto de cada figura pública de la noticia (aunque esté acusada o
-//      detenida): de su Instagram (API oficial de Meta), de su canal de YouTube
-//      (API oficial) o de Wikimedia Commons. Nunca de particulares ni menores.
+//      detenida): Google Imágenes con su nombre completo (retratos). Si Google
+//      no da nada útil o falta SERPER_API_KEY: su Instagram (API de Meta), su
+//      canal de YouTube o Wikimedia Commons. Nunca de particulares ni menores.
 //   3. Si faltan imágenes, el lugar o la institución (Wikimedia Commons).
 //   4. Con personas: portada con el diseño VD (ver portada.ts), sin logo.
-//      Sin personas: la foto oficial o la del lugar, sola.
-//   4. Si no hay nada que corresponda, la nota queda sin foto para el editor.
+//      Sin personas: la foto del hecho o la del lugar, sola.
+//   5. Si no hay nada que corresponda, la nota queda sin foto para el editor.
 
 import { renderPortada } from "./portada";
+import { buildCredit, googleEventPhotos, googlePortraits, hostOf, LOGO_PATTERN, type GooglePhoto } from "./google-images";
 import { parseFeed, parseHomepageLinks, similarity, titleTokens, type FeedItem, type NewsSource } from "./news-agent";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -38,7 +43,7 @@ export const OFFICIAL_IMAGE_SOURCES: NewsSource[] = [
 const CANVAS_PNG = "iVBORw0KGgoAAAANSUhEUgAABLAAAAKjCAIAAACC0WGXAAAM80lEQVR42u3XMQEAAAQAQWQw6J9UCZu7CL99dk8AAADwT0kAAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAMAQSgAAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAwBBKAAAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAA4sEHsBYYWBlqBAAAAAElFTkSuQmCC";
 
 export type FoundImage = { url: string; credit: string };
-export type ImageEnv = { DB: any; BUCKET?: any; IMAGES?: any; INSTAGRAM_ACCESS_TOKEN?: string; INSTAGRAM_BUSINESS_ID?: string; YOUTUBE_API_KEY?: string };
+export type ImageEnv = { DB: any; BUCKET?: any; IMAGES?: any; INSTAGRAM_ACCESS_TOKEN?: string; INSTAGRAM_BUSINESS_ID?: string; YOUTUBE_API_KEY?: string; SERPER_API_KEY?: string };
 export type StoryPerson = { name: string; artisticName?: string; instagram?: string };
 
 async function get(url: string, accept = "text/html,application/xml;q=0.9,*/*;q=0.8") {
@@ -55,7 +60,7 @@ export function extractOgImage(html: string, pageUrl: string) {
   if (!content) return null;
   let url: string;
   try { url = new URL(content.replace(/&amp;/g, "&"), pageUrl).href; } catch { return null; }
-  if (/logo|favicon|default|placeholder|share-image|escudo/i.test(url)) return null;
+  if (LOGO_PATTERN.test(url)) return null;
   return url;
 }
 
@@ -207,6 +212,37 @@ async function download(url: string) {
   return { bytes, type };
 }
 
+// Fotos de Google: vienen de cualquier sitio, así que la descarga es más
+// corta, solo se aceptan JPEG, PNG o WebP y el tamaño tiene que ser razonable.
+async function downloadFromWeb(photo: GooglePhoto) {
+  const headers: Record<string, string> = { "user-agent": "Mozilla/5.0 (compatible; VDNoticiasBot/1.0; +https://visiondominicanatv.com)", accept: "image/jpeg,image/png,image/webp;q=0.9,*/*;q=0.3" };
+  if (photo.page) headers.referer = photo.page;
+  const response = await fetch(photo.url, { headers, redirect: "follow", signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const type = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (!/^image\/(jpeg|jpg|png|webp)$/.test(type)) throw new Error("Formato no válido");
+  const length = Number(response.headers.get("content-length") ?? 0);
+  if (length > 12 * 1024 * 1024) throw new Error("Imagen muy grande");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length < 15000 || bytes.length > 12 * 1024 * 1024) throw new Error("Imagen no válida");
+  return { bytes, type: type === "image/jpg" ? "image/jpeg" : type };
+}
+
+// Prueba los resultados en orden (máximo 6 descargas) y devuelve el primero que baje bien.
+async function firstDownload(photos: GooglePhoto[], skip: Set<string>) {
+  let tries = 0;
+  for (const photo of photos) {
+    if (skip.has(photo.url)) continue;
+    if (tries++ >= 6) break;
+    try {
+      const file = await downloadFromWeb(photo);
+      skip.add(photo.url);
+      return { ...file, credit: photo.credit };
+    } catch { /* se prueba el siguiente */ }
+  }
+  return null;
+}
+
 const stream = (bytes: Uint8Array) => new Response(bytes as unknown as BodyInit).body as ReadableStream;
 const canvas = () => Uint8Array.from(atob(CANVAS_PNG), (char) => char.charCodeAt(0));
 
@@ -250,16 +286,26 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
     try { return { ...(await download(photo.url)), credit: photo.credit.replace(/^Fotos?: /, "") }; } catch { return null; }
   };
 
-  // 1. Foto oficial del hecho (va en el círculo de la portada).
-  const official = await fetchFile(await findOfficialPhoto(story.items, story.title).catch(() => null));
-  // 2. Hasta 2 figuras públicas.
+  const serperKey = env.SERPER_API_KEY?.trim();
+  const usedUrls = new Set<string>();
+
+  // 1. Foto del hecho (va en el círculo de la portada): la oficial y, si no
+  //    hay, Google Imágenes (preferencia por los medios de la nota).
+  let official = await fetchFile(await findOfficialPhoto(story.items, story.title).catch(() => null));
+  if (!official && serperKey) {
+    const hosts = [...new Set(story.items.map((item) => hostOf(item.link)).filter(Boolean))];
+    official = await firstDownload(await googleEventPhotos(serperKey, story.title, hosts).catch(() => []), usedUrls);
+  }
+  // 2. Hasta 2 figuras públicas: Google Imágenes y, de respaldo, Instagram,
+  //    YouTube o Wikimedia Commons.
   const people: { bytes: Uint8Array; type: string; credit: string }[] = [];
   for (const person of story.people.slice(0, 3)) {
     if (people.length >= 2) break;
-    const file = await fetchFile(await photoOfPerson(env, person));
+    const fromGoogle = serperKey ? await firstDownload(await googlePortraits(serperKey, person).catch(() => []), usedUrls) : null;
+    const file = fromGoogle ?? await fetchFile(await photoOfPerson(env, person));
     if (file) people.push(file);
   }
-  const creditOf = (files: { credit: string }[]) => `${files.length > 1 ? "Fotos" : "Foto"}: ${[...new Set(files.map((file) => file.credit))].join("; ")}`;
+  const creditOf = (files: { credit: string }[]) => buildCredit(files.map((file) => file.credit));
   const save = async (file: { bytes: Uint8Array; type: string }, credit: string) => ({ heroImageUrl: await storeImage(env, file, story.title, credit, uploadedBy), credit });
 
   // 3. Portada con el diseño VD: personas recortadas + foto del hecho en el círculo.

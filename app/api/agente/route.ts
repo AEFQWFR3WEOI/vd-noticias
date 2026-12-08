@@ -12,7 +12,7 @@ export async function GET() {
   const runs = (await env.DB.prepare(`SELECT id, started_at, status, detail, article_id FROM agent_runs ORDER BY id DESC LIMIT 30`).all()).results;
   const saved = (await env.DB.prepare(`SELECT id, feed_url, last_count, last_note, checked_at FROM agent_sources`).all()).results as { id: string }[];
   const sources = NEWS_SOURCES.map((source) => ({ id: source.id, name: source.name, ...(saved.find((row) => row.id === source.id) ?? {}) }));
-  return Response.json({ instagram: Boolean(env.INSTAGRAM_ACCESS_TOKEN && env.INSTAGRAM_BUSINESS_ID), youtube: Boolean(env.YOUTUBE_API_KEY), configured: Boolean(env.ANTHROPIC_API_KEY), enabled: env.NEWS_AGENT_ENABLED !== "false", runs, sources });
+  return Response.json({ instagram: Boolean(env.INSTAGRAM_ACCESS_TOKEN && env.INSTAGRAM_BUSINESS_ID), youtube: Boolean(env.YOUTUBE_API_KEY), google: Boolean(env.SERPER_API_KEY), configured: Boolean(env.ANTHROPIC_API_KEY), enabled: env.NEWS_AGENT_ENABLED !== "false", runs, sources });
 }
 
 // «Escribir una ahora»: ejecuta el agente fuera de su horario (solo administradores).
