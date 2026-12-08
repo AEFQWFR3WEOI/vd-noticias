@@ -326,7 +326,7 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
   if (!used.length) return null;
   const credit = creditOf(used);
   try {
-    return await save(await renderPortada(env.IMAGES, { people, circle: eventPhoto, credit }), credit);
+    return await save(await renderPortada(env.IMAGES, { people, circle: eventPhoto, credit, framed: true }), credit);
   } catch {
     // Si la portada no se pudo dibujar, la nota queda sin foto para el editor.
     return null;

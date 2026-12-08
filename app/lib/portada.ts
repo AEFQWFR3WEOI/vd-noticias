@@ -11,7 +11,9 @@ import { CREDIT_FONT_BASE64 } from "./fonts/credit-font";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type PortadaImage = { bytes: Uint8Array; type: string; width?: number; height?: number; cutout?: boolean };
-export type PortadaInput = { people: PortadaImage[]; circle?: PortadaImage | null; credit: string };
+// framed: la foto del hecho no es oficial (Google/Instagram). Sin personas, va en
+// un recuadro sobre el fondo VD, nunca a pantalla completa.
+export type PortadaInput = { people: PortadaImage[]; circle?: PortadaImage | null; credit: string; framed?: boolean };
 
 export const PORTADA_WIDTH = 1280;
 export const PORTADA_HEIGHT = 720;
@@ -83,7 +85,14 @@ export function buildPortadaSvg(input: PortadaInput) {
   });
 
   // Sin personas: la foto del hecho ocupa toda la portada.
-  if (!people.length && circle) {
+  if (!people.length && circle && input.framed) {
+    // Foto de Google/Instagram sin personas: recuadro con borde blanco, sombra y
+    // franja roja, sobre el fondo rojo VD con la misma foto difuminada.
+    const fw = 1000, fh = 562, fx = (W - fw) / 2, fy = (H - fh) / 2 - 12;
+    parts.push(`<rect x="${fx - 10}" y="${fy - 10}" width="${fw + 20}" height="${fh + 20}" fill="#fff" filter="url(#shadow)"/>`);
+    parts.push(`<image href="${dataUri(circle)}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="xMidYMid slice"/>`);
+    parts.push(`<rect x="${fx - 10}" y="${fy + fh + 10}" width="260" height="12" fill="#d0121b"/>`);
+  } else if (!people.length && circle) {
     parts.push(`<image href="${dataUri(circle)}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`);
     parts.push(`<rect width="${W}" height="${H}" fill="#3a060b" opacity=".18"/>`);
   }
@@ -158,7 +167,7 @@ export async function renderPortada(images: any, input: PortadaInput, render: Sv
   let circle = input.circle ?? null;
   if (circle && images) circle = { bytes: await viaImages(images, circle, { width: 900, fit: "scale-down" }, "image/jpeg").catch(() => circle!.bytes), type: "image/jpeg" };
 
-  const png = await render(buildPortadaSvg({ people, circle, credit: input.credit }), fontBytes());
+  const png = await render(buildPortadaSvg({ people, circle, credit: input.credit, framed: input.framed }), fontBytes());
   if (!images) return { bytes: png, type: "image/png" };
   try {
     return { bytes: await viaImages(images, { bytes: png, type: "image/png" }, {}, "image/jpeg"), type: "image/jpeg" };
