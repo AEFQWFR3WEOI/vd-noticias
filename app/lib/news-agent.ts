@@ -223,7 +223,7 @@ export function copiedRatio(draft: string, sources: string[]) {
 
 // ---------- redacción con Claude ----------
 
-export type AgentDraft = { titular: string; resumen: string; cuerpo: string[]; seccion: string; provincia: string; ultima_hora: boolean; personas?: string[]; lugar?: string };
+export type AgentDraft = { titular: string; resumen: string; cuerpo: string[]; seccion: string; provincia: string; ultima_hora: boolean; personas?: { nombre: string; nombre_artistico?: string; instagram?: string }[]; lugar?: string };
 
 const STYLE_GUIDE = `Eres el redactor de VD Noticias (Visión Dominicana TV), un periódico digital de República Dominicana.
 Escribes una nota ORIGINAL a partir de las fuentes que te dan. Reglas:
@@ -240,7 +240,8 @@ Escribes una nota ORIGINAL a partir de las fuentes que te dan. Reglas:
 - "seccion": una de: ${SECTIONS.join(", ")}.
 - "provincia": el slug de la provincia dominicana donde ocurre el hecho, o "" si es nacional o no se sabe. Opciones: ${PROVINCES.map((province) => province.slug).join(", ")}.
 - "ultima_hora": true solo si es un hecho urgente de las últimas horas.
-- "personas": nombres completos de hasta 3 figuras públicas protagonistas (funcionarios, políticos, deportistas, artistas), para buscar su foto. Nunca víctimas, detenidos, menores ni particulares. Lista vacía si no hay.
+- "personas": hasta 3 figuras públicas protagonistas (funcionarios, políticos, deportistas, artistas, comunicadores), incluso si están acusadas o detenidas, para buscar su foto. Para cada una: nombre completo, nombre artístico si lo tiene y su usuario oficial de Instagram solo si lo conoces con seguridad (si no, vacío). Nunca particulares, víctimas ni menores. Lista vacía si no hay.
+- Casos judiciales: respeta la presunción de inocencia. Usa "presuntamente", "según el Ministerio Público" o "acusado de"; nunca presentes como culpable a nadie sin condena.
 - "lugar": el lugar o la institución más representativa para una foto (por ejemplo "Palacio Nacional Santo Domingo", "Congreso Nacional República Dominicana", "Puerto Plata"). Vacío si no aplica.`;
 
 const DRAFT_TOOL = {
@@ -255,7 +256,7 @@ const DRAFT_TOOL = {
       seccion: { type: "string", enum: SECTIONS },
       provincia: { type: "string" },
       ultima_hora: { type: "boolean" },
-      personas: { type: "array", items: { type: "string" }, maxItems: 3 },
+      personas: { type: "array", maxItems: 3, items: { type: "object", properties: { nombre: { type: "string" }, nombre_artistico: { type: "string" }, instagram: { type: "string" } }, required: ["nombre"] } },
       lugar: { type: "string" },
     },
     required: ["titular", "resumen", "cuerpo", "seccion", "provincia", "ultima_hora", "personas", "lugar"],
@@ -293,7 +294,7 @@ export const AGENT_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS agent_runs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, started_at TEXT NOT NULL, status TEXT NOT NULL, detail TEXT DEFAULT '' NOT NULL, article_id INTEGER)`,
 ];
 
-export type AgentEnv = { DB: D1; BUCKET?: any; IMAGES?: any; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string; NEWS_AGENT_MAX_PER_HOUR?: string };
+export type AgentEnv = { DB: D1; BUCKET?: any; IMAGES?: any; INSTAGRAM_ACCESS_TOKEN?: string; INSTAGRAM_BUSINESS_ID?: string; YOUTUBE_API_KEY?: string; ANTHROPIC_API_KEY?: string; NEWS_AGENT_MODEL?: string; NEWS_AGENT_ENABLED?: string; NEWS_AGENT_MAX_PER_HOUR?: string };
 
 // "hourly": la nota fija de cada hora (siempre intenta escribir una).
 // "alert": revisión cada 10 minutos; solo escribe si salió una noticia
@@ -392,7 +393,7 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
     const summary = draft.resumen.trim();
     const paragraphs = draft.cuerpo.map((paragraph) => paragraph.trim()).filter(Boolean);
     // Imagen: foto oficial, fotos libres de Wikimedia o collage. Si no hay, queda sin foto.
-    const image = await findArticleImage(env, { title, items: chosen.items, people: (draft.personas ?? []).filter(Boolean), place: draft.lugar ?? "" }, AGENT_EMAIL).catch(() => null);
+    const image = await findArticleImage(env, { title, items: chosen.items, people: (draft.personas ?? []).filter((person) => person?.nombre).map((person) => ({ name: person.nombre, artisticName: person.nombre_artistico || undefined, instagram: person.instagram || undefined })), place: draft.lugar ?? "" }, AGENT_EMAIL).catch(() => null);
     const body = [...paragraphs, ...(image ? [image.credit] : []), ...material.map((source) => `Fuente consultada: ${source.name} | ${source.link}`)].join("\n\n");
     const categorySlug = SECTIONS.includes(draft.seccion) ? draft.seccion : "nacionales";
     const province = PROVINCES.some((item) => item.slug === draft.provincia) ? draft.provincia : null;

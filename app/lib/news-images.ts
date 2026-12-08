@@ -3,9 +3,11 @@
 // Orden de búsqueda (se usa la primera opción que funcione):
 //   1. Foto oficial de la misma noticia: Presidencia, Policía, DNCD, ministerios,
 //      Senado, Cámara de Diputados, JCE, COE, Procuraduría.
-//   2. Fotos de uso libre de Wikimedia Commons de las personas públicas que
-//      aparecen en la noticia; si no están, del lugar o la institución.
-//   3. Si hay 2 o 3 imágenes, se arma un collage (sin logo).
+//   2. Foto de cada figura pública de la noticia (aunque esté acusada o
+//      detenida): de su Instagram (API oficial de Meta), de su canal de YouTube
+//      (API oficial) o de Wikimedia Commons. Nunca de particulares ni menores.
+//   3. Si faltan imágenes, el lugar o la institución (Wikimedia Commons).
+//   4. Con 2 o 3 imágenes se arma un collage (sin logo); con 1, va sola.
 //   4. Si no hay nada que corresponda, la nota queda sin foto para el editor.
 
 import { parseFeed, parseHomepageLinks, similarity, titleTokens, type FeedItem, type NewsSource } from "./news-agent";
@@ -34,7 +36,8 @@ export const OFFICIAL_IMAGE_SOURCES: NewsSource[] = [
 const CANVAS_PNG = "iVBORw0KGgoAAAANSUhEUgAABLAAAAKjCAIAAACC0WGXAAAM80lEQVR42u3XMQEAAAQAQWQw6J9UCZu7CL99dk8AAADwT0kAAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAMAQSgAAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAwBBKAAAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAAAAQwgAAIAhBAAAwBACAABgCAEAADCEAAAAGEIAAAAMIQAAAIYQAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAgCEEAADAEAIAAGAIAQAAMIQAAAAYQgAAAAwhAAAAhhAAAABDCAAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAAwhAAAABhCAAAADCEAAACGEAAAAEMIAACAIQQAAMAQAgAAYAgBAAA4sEHsBYYWBlqBAAAAAElFTkSuQmCC";
 
 export type FoundImage = { url: string; credit: string };
-export type ImageEnv = { DB: any; BUCKET?: any; IMAGES?: any };
+export type ImageEnv = { DB: any; BUCKET?: any; IMAGES?: any; INSTAGRAM_ACCESS_TOKEN?: string; INSTAGRAM_BUSINESS_ID?: string; YOUTUBE_API_KEY?: string };
+export type StoryPerson = { name: string; artisticName?: string; instagram?: string };
 
 async function get(url: string, accept = "text/html,application/xml;q=0.9,*/*;q=0.8") {
   const response = await fetch(url, { headers: { "user-agent": USER_AGENT, accept }, redirect: "follow", signal: AbortSignal.timeout(15000) });
@@ -138,6 +141,60 @@ export async function placePhoto(query: string): Promise<FoundImage | null> {
   return null;
 }
 
+// ---------- 2b. redes sociales oficiales de la persona ----------
+
+const compact = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// ¿El nombre de la cuenta corresponde a la persona? (evita tomar la cuenta de otro)
+export function sameName(account: string, person: StoryPerson) {
+  const target = [person.name, person.artisticName ?? ""].filter(Boolean);
+  const accountCompact = compact(account);
+  return target.some((name) => {
+    const nameCompact = compact(name);
+    return nameCompact.length >= 4 && (accountCompact === nameCompact || accountCompact.startsWith(nameCompact) || similarity(titleTokens(account), titleTokens(name)) >= 0.6);
+  });
+}
+
+// Instagram: API oficial de Meta (Business Discovery). Lee las publicaciones
+// públicas de cuentas profesionales usando la cuenta de empresa de VD.
+export async function instagramPhoto(env: ImageEnv, person: StoryPerson): Promise<FoundImage | null> {
+  const handle = (person.instagram ?? "").replace(/^@/, "").trim();
+  if (!env.INSTAGRAM_ACCESS_TOKEN || !env.INSTAGRAM_BUSINESS_ID || !/^[a-z0-9._]{2,30}$/i.test(handle)) return null;
+  const fields = `business_discovery.username(${handle}){username,name,followers_count,profile_picture_url,media.limit(12){media_type,media_url,thumbnail_url}}`;
+  const api = `https://graph.facebook.com/v21.0/${env.INSTAGRAM_BUSINESS_ID}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(env.INSTAGRAM_ACCESS_TOKEN)}`;
+  const data = await (await get(api, "application/json")).json() as any;
+  const account = data?.business_discovery;
+  if (!account || (account.followers_count ?? 0) < 5000) return null;
+  if (!sameName(account.name ?? "", person) && !sameName(account.username ?? "", person)) return null;
+  const media = (account.media?.data ?? []) as any[];
+  const post = media.find((item) => (item.media_type === "IMAGE" || item.media_type === "CAROUSEL_ALBUM") && item.media_url)
+    ?? media.find((item) => item.media_type === "VIDEO" && item.thumbnail_url);
+  const url = post?.media_url ?? post?.thumbnail_url ?? account.profile_picture_url;
+  return url ? { url, credit: `Instagram @${account.username}` } : null;
+}
+
+// YouTube: API oficial. Foto del canal oficial verificado por nombre y tamaño.
+export async function youtubePhoto(env: ImageEnv, person: StoryPerson): Promise<FoundImage | null> {
+  if (!env.YOUTUBE_API_KEY) return null;
+  const query = person.artisticName || person.name;
+  const search = await (await get(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&maxResults=3&q=${encodeURIComponent(query)}&key=${env.YOUTUBE_API_KEY}`, "application/json")).json() as any;
+  const ids = ((search?.items ?? []) as any[]).filter((item) => sameName(item.snippet?.channelTitle ?? "", person)).map((item) => item.id?.channelId).filter(Boolean);
+  if (!ids.length) return null;
+  const channels = await (await get(`https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&id=${ids.join(",")}&key=${env.YOUTUBE_API_KEY}`, "application/json")).json() as any;
+  const channel = ((channels?.items ?? []) as any[]).sort((a, b) => Number(b.statistics?.subscriberCount ?? 0) - Number(a.statistics?.subscriberCount ?? 0))[0];
+  if (!channel || Number(channel.statistics?.subscriberCount ?? 0) < 10000) return null;
+  const thumbs = channel.snippet?.thumbnails ?? {};
+  const url = (thumbs.high ?? thumbs.medium ?? thumbs.default)?.url;
+  return url ? { url: String(url).replace(/=s\d+-/, "=s800-"), credit: `YouTube (${channel.snippet.title})` } : null;
+}
+
+async function photoOfPerson(env: ImageEnv, person: StoryPerson) {
+  return (await instagramPhoto(env, person).catch(() => null))
+    ?? (await youtubePhoto(env, person).catch(() => null))
+    ?? (await personPhoto(person.name).catch(() => null))
+    ?? (person.artisticName ? await personPhoto(person.artisticName).catch(() => null) : null);
+}
+
 // ---------- 3. guardar y armar el collage ----------
 
 async function download(url: string) {
@@ -182,38 +239,31 @@ async function storeImage(env: ImageEnv, file: { bytes: Uint8Array; type: string
   return `/api/media/${row.id}?kind=image`;
 }
 
-export type StoryForImage = { title: string; items: FeedItem[]; people: string[]; place: string };
+export type StoryForImage = { title: string; items: FeedItem[]; people: StoryPerson[]; place: string };
 
 export async function findArticleImage(env: ImageEnv, story: StoryForImage, uploadedBy: string): Promise<{ heroImageUrl: string; credit: string } | null> {
   if (!env.BUCKET) return null;
-
-  // 1. Foto oficial de la noticia: va sola, sin collage.
-  const official = await findOfficialPhoto(story.items, story.title).catch(() => null);
-  if (official) {
-    try {
-      const file = await composeImage(env.IMAGES, [await download(official.url)]).catch(async () => download(official.url));
-      return { heroImageUrl: await storeImage(env, file, story.title, official.credit, uploadedBy), credit: official.credit };
-    } catch { /* se sigue con Wikimedia */ }
-  }
-
-  // 2. Personas públicas y, si faltan, el lugar o la institución.
   const found: FoundImage[] = [];
-  for (const name of story.people.slice(0, 3)) {
-    const photo = await personPhoto(name).catch(() => null);
-    if (photo && !found.some((other) => other.url === photo.url)) found.push(photo);
+  const add = (photo: FoundImage | null) => { if (photo && !found.some((other) => other.url === photo.url)) found.push(photo); };
+
+  // 1. Foto oficial de la noticia.
+  add(await findOfficialPhoto(story.items, story.title).catch(() => null));
+  // 2. Las personas públicas (hasta completar 3 imágenes).
+  for (const person of story.people.slice(0, 3)) {
+    if (found.length >= 3) break;
+    add(await photoOfPerson(env, person));
   }
-  if (found.length < 2 && story.place) {
-    const photo = await placePhoto(story.place).catch(() => null);
-    if (photo && !found.some((other) => other.url === photo.url)) found.push(photo);
-  }
+  // 3. El lugar, si todavía hay menos de 2 imágenes.
+  if (found.length < 2 && story.place) add(await placePhoto(story.place).catch(() => null));
+
   const files: { bytes: Uint8Array; type: string }[] = [];
   const credits: string[] = [];
   for (const photo of found) {
-    try { files.push(await download(photo.url)); credits.push(photo.credit); } catch { /* se omite */ }
+    try { files.push(await download(photo.url)); credits.push(photo.credit.replace(/^Fotos?: /, "")); } catch { /* se omite */ }
   }
   if (!files.length) return null;
 
-  // 3. Collage (2 o 3 fotos) o foto sola. Si el collage falla, se usa la primera.
+  // 4. Collage (2 o 3 fotos) o foto sola. Si el collage falla, se usa la primera.
   let file: { bytes: Uint8Array; type: string };
   let usedCredits = credits;
   try { file = await composeImage(env.IMAGES, files); } catch { file = files[0]; usedCredits = credits.slice(0, 1); }

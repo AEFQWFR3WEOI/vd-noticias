@@ -12,6 +12,9 @@ interface Env {
   NEWS_AGENT_MODEL?: string;
   NEWS_AGENT_ENABLED?: string;
   NEWS_AGENT_MAX_PER_HOUR?: string;
+  INSTAGRAM_ACCESS_TOKEN?: string;
+  INSTAGRAM_BUSINESS_ID?: string;
+  YOUTUBE_API_KEY?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {

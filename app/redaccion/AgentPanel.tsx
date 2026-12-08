@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 type Run = { id: number; started_at: string; status: string; detail: string; article_id: number | null };
 type Source = { id: string; name: string; feed_url?: string; last_count?: number; last_note?: string; checked_at?: string };
-type Status = { configured: boolean; enabled: boolean; runs: Run[]; sources: Source[] };
+type Status = { instagram?: boolean; youtube?: boolean; configured: boolean; enabled: boolean; runs: Run[]; sources: Source[] };
 
 const RUN_LABEL: Record<string, string> = { ok: "Borrador creado", skipped: "Sin nota", error: "Error" };
 
@@ -47,6 +47,7 @@ export default function AgentPanel({ isAdmin }: { isAdmin: boolean }) {
         La nota queda como <b>Borrador</b> en Noticias, sin foto: revísala, ponle una imagen propia y publícala.
       </p>
       {!status.configured && <p className="rd-note is-warning">Falta la clave de Claude: agrega el secreto <code>ANTHROPIC_API_KEY</code> en Cloudflare.</p>}
+      <p className="rd-note">Fotos de personas desde Instagram: <b>{status.instagram ? "conectado" : "sin conectar"}</b> · desde YouTube: <b>{status.youtube ? "conectado" : "sin conectar"}</b>. Sin conexión, el agente usa Wikimedia Commons.</p>
       {!status.enabled && <p className="rd-note is-warning">El agente está apagado (<code>NEWS_AGENT_ENABLED=false</code>).</p>}
       {error && <p className="rd-note is-warning">{error}</p>}
       {isAdmin && <p><button type="button" className="rd-btn" disabled={busy} onClick={() => void runNow()}>{busy ? "Redactando… (hasta 2 min)" : "Escribir una nota ahora"}</button></p>}

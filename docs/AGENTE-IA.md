@@ -19,23 +19,50 @@ Cada hora en punto, el agente:
 
 ## Imágenes
 
-El agente busca la imagen en este orden y usa la primera que encuentre:
+El agente junta hasta 3 imágenes y arma un collage sin logo (1200 × 675).
+Con una sola imagen, la usa sola.
 
-1. **Foto oficial de la misma noticia**: Presidencia, Policía, DNCD, Senado,
-   Cámara de Diputados, JCE, COE, Procuraduría y ministerios (Interior y
-   Policía, Salud, Educación, Obras Públicas, Defensa, Turismo, Hacienda,
-   Relaciones Exteriores). Se usa sola y con el crédito de la institución.
-2. **Fotos de uso libre de Wikimedia Commons** de las figuras públicas de la
-   noticia. Si una persona no está, se busca el lugar o la institución
-   (Palacio Nacional, Congreso, la provincia). Solo se usan licencias que
-   permiten el uso en un medio: CC0, dominio público, CC BY y CC BY-SA.
-3. **Collage** de 2 o 3 de esas fotos, sin logo, en 1200 × 675.
-4. **Sin foto** si nada corresponde. El editor la agrega al revisar.
+1. **Foto oficial de la noticia**: Presidencia, Policía, DNCD, Senado,
+   Cámara, JCE, COE, Procuraduría y ministerios.
+2. **Foto de cada figura pública de la noticia**, aunque esté acusada o
+   detenida. Se busca en este orden:
+   - **Instagram** de la persona, con la API oficial de Meta. Se verifica que
+     la cuenta sea suya (nombre y al menos 5,000 seguidores).
+   - **Canal de YouTube** oficial, con la API de YouTube (al menos 10,000
+     suscriptores).
+   - **Wikimedia Commons** (solo licencias libres).
+3. **El lugar o la institución** (Wikimedia Commons) si faltan imágenes.
+4. **Sin foto** si nada corresponde.
 
-Nunca se toman fotos de otros periódicos ni de Google Imágenes. Nunca se
-buscan fotos de víctimas, detenidos, menores ni particulares. El crédito sale
-debajo de la foto en la noticia. Todas las imágenes quedan guardadas en
-**Fotos y videos**.
+Nunca se buscan fotos de particulares, víctimas ni menores. El crédito sale
+debajo de la foto, por ejemplo: "Fotos: Procuraduría General de la República;
+Instagram @lilnaay".
+
+En casos judiciales, el agente redacta con presunción de inocencia
+("presuntamente", "según el Ministerio Público").
+
+### Conectar Instagram (recomendado)
+
+La API de Meta lee las publicaciones públicas de cuentas profesionales
+(artistas, creadores, empresas). Se conecta desde la cuenta de Instagram de
+VD, que tiene que ser profesional y estar enlazada a la página de Facebook:
+
+1. En <https://developers.facebook.com>, crea una app de tipo "Empresa" y
+   agrégale el producto "Instagram Graph API".
+2. Genera un token de larga duración con los permisos `instagram_basic`,
+   `pages_show_list` y `pages_read_engagement`.
+3. Copia el ID de la cuenta de Instagram de VD.
+4. En Cloudflare, agrega el secreto `INSTAGRAM_ACCESS_TOKEN` (el token) y la
+   variable `INSTAGRAM_BUSINESS_ID` (el ID).
+
+### Conectar YouTube (gratis)
+
+1. En <https://console.cloud.google.com>, activa "YouTube Data API v3" y crea
+   una clave de API.
+2. En Cloudflare, agrega el secreto `YOUTUBE_API_KEY`.
+
+El panel **Agente IA** muestra si cada una está conectada. Sin ellas, el
+agente usa Wikimedia Commons.
 
 Para agregar otra institución, añade una línea en `OFFICIAL_IMAGE_SOURCES`
 (`app/lib/news-images.ts`).
