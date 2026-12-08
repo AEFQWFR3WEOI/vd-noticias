@@ -23,6 +23,14 @@ export async function POST(request: Request) {
   await getDbReady();
   const { env } = await import("cloudflare:workers");
   const input = (await request.json().catch(() => null)) as { rehacerImagen?: number; personas?: unknown; probarRecorte?: string } | null;
+  // Muestra el recorte (igual que en la portada) para revisarlo a ojo.
+  if (input?.probarRecorte && (input as { ver?: boolean }).ver) {
+    const images = (env as unknown as { IMAGES: { input(stream: ReadableStream): { transform(options: Record<string, unknown>): { output(options: { format: string }): Promise<{ response(): Response }> } } } }).IMAGES;
+    const source = new Uint8Array(await (await fetch(String(input.probarRecorte), { headers: { "user-agent": "Mozilla/5.0" } })).arrayBuffer());
+    const stream = new Response(source as unknown as BodyInit).body as ReadableStream;
+    const result = await images.input(stream).transform({ height: 900, fit: "scale-down", segment: "foreground" }).output({ format: "image/png" });
+    return result.response();
+  }
   // Prueba del recorte de personas (quitar el fondo): dice qué método funciona.
   if (input?.probarRecorte) {
     const url = String(input.probarRecorte);
