@@ -1,6 +1,6 @@
 import { getDbReady } from "../../../db";
 import { canPublish, getEditorialUser } from "../../lib/editorial-auth";
-import { AGENT_SCHEMA, NEWS_SOURCES, runNewsAgent } from "../../lib/news-agent";
+import { AGENT_SCHEMA, NEWS_SOURCES, redoArticleImage, runNewsAgent } from "../../lib/news-agent";
 
 // Estado del agente de redacción IA (editores y administradores).
 export async function GET() {
@@ -16,11 +16,18 @@ export async function GET() {
 }
 
 // «Escribir una ahora»: ejecuta el agente fuera de su horario (solo administradores).
-export async function POST() {
+// Con { rehacerImagen: id, personas: ["Nombre"] } vuelve a buscar la imagen de esa nota.
+export async function POST(request: Request) {
   const user = await getEditorialUser();
   if (!user || user.role !== "administrator") return Response.json({ error: "Solo el administrador puede ejecutar el agente" }, { status: 403 });
   await getDbReady();
   const { env } = await import("cloudflare:workers");
+  const input = (await request.json().catch(() => null)) as { rehacerImagen?: number; personas?: unknown } | null;
+  if (input?.rehacerImagen) {
+    const names = Array.isArray(input.personas) ? input.personas.map((name) => String(name)) : [];
+    const redone = await redoArticleImage(env, Number(input.rehacerImagen), names);
+    return Response.json(redone, { status: redone.ok ? 200 : 422 });
+  }
   const result = await runNewsAgent(env, `manual ${user.email}`);
   return Response.json(result, { status: result.status === "error" ? 500 : 200 });
 }

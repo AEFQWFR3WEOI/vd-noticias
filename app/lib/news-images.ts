@@ -281,7 +281,8 @@ export async function storeImage(env: ImageEnv, file: { bytes: Uint8Array; type:
   return `/api/media/${row.id}?kind=image`;
 }
 
-export type StoryForImage = { title: string; items: FeedItem[]; people: StoryPerson[]; place: string };
+// log: notas cortas de lo que se encontró (sale en el historial del agente).
+export type StoryForImage = { title: string; items: FeedItem[]; people: StoryPerson[]; place: string; log?: string[] };
 
 export async function findArticleImage(env: ImageEnv, story: StoryForImage, uploadedBy: string): Promise<{ heroImageUrl: string; credit: string } | null> {
   if (!env.BUCKET) return null;
@@ -299,7 +300,9 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
   //    Congreso, JCE, partidos...): su foto se usa directa, sola, a 1280x720 con
   //    el crédito. Esas fotos son para la prensa.
   const official = await fetchFile(await findOfficialPhoto(story.items, story.title).catch(() => null));
+  const log = story.log ?? [];
   if (official) {
+    log.push("foto oficial");
     const credit = creditOf([official]);
     try { return await save(await renderPortada(env.IMAGES, { people: [], circle: official, credit }), credit); } catch { /* sigue */ }
     return save(await composeImage(env.IMAGES, [official]).catch(() => official), credit);
@@ -308,17 +311,23 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
   // 2. Todo lo demás (artistas, sucesos, deportes...): las fotos se buscan en
   //    Google Imágenes o en Instagram/YouTube/Wikimedia y SIEMPRE se arma la
   //    portada VD con ellas. Nunca se pone una de esas fotos sola.
-  let eventPhoto: Awaited<ReturnType<typeof fetchFile>> = null;
-  if (serperKey) {
-    const hosts = [...new Set(story.items.map((item) => hostOf(item.link)).filter(Boolean))];
-    eventPhoto = await firstDownload(await googleEventPhotos(serperKey, story.title, hosts).catch(() => []), usedUrls);
-  }
+  //    Primero las personas de la noticia; después la foto del hecho, que solo
+  //    se acepta si es de esta noticia.
+  if (!serperKey) log.push("falta SERPER_API_KEY");
+  if (!story.people.length) log.push("no se nombraron personas");
   const people: { bytes: Uint8Array; type: string; credit: string }[] = [];
   for (const person of story.people.slice(0, 3)) {
     if (people.length >= 2) break;
     const fromGoogle = serperKey ? await firstDownload(await googlePortraits(serperKey, person).catch(() => []), usedUrls) : null;
-    const file = fromGoogle ?? await fetchFile(await photoOfPerson(env, person));
+    const file = fromGoogle ?? await fetchFile(await photoOfPerson(env, person).catch(() => null));
+    log.push(`${person.name}: ${fromGoogle ? "foto de Google" : file ? "foto de otra fuente" : "sin foto"}`);
     if (file) people.push(file);
+  }
+  let eventPhoto: Awaited<ReturnType<typeof fetchFile>> = null;
+  if (serperKey) {
+    const hosts = [...new Set(story.items.map((item) => hostOf(item.link)).filter(Boolean))];
+    eventPhoto = await firstDownload(await googleEventPhotos(serperKey, story.title, hosts, fetch, story.people).catch(() => []), usedUrls);
+    log.push(eventPhoto ? "foto del hecho: Google" : "foto del hecho: ninguna de esta noticia");
   }
   // Sin foto del hecho ni personas: la del lugar, pero también dentro de la portada.
   if (!eventPhoto && !people.length && story.place) eventPhoto = await fetchFile(await placePhoto(story.place).catch(() => null));

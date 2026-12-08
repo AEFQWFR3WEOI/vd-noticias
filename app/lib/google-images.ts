@@ -148,8 +148,22 @@ const toPhoto = (result: GoogleImage): GooglePhoto => ({
   height: Number(result.imageHeight ?? 0),
 });
 
+// Palabras del titular que sirven para saber si una foto es de esta noticia.
+export function storyKeys(title: string) {
+  return [...new Set(title.split(/\s+/).map(compact).filter((word) => word.length >= 5 && !QUERY_STOPWORDS.has(word)))];
+}
+
+// La foto es de la noticia si su título o su página nombra a una de las personas
+// o repite al menos 2 palabras del titular. Así no se cuela una foto cualquiera.
+export function aboutStory(result: GoogleImage, titleKeys: string[], personKeyList: string[]) {
+  const text = compact(`${result.title ?? ""} ${result.link ?? ""}`);
+  if (personKeyList.some((key) => text.includes(key))) return true;
+  if (!titleKeys.length) return false;
+  return titleKeys.filter((key) => text.includes(key)).length >= Math.min(2, titleKeys.length);
+}
+
 // Foto del hecho: al menos 600 px de ancho; primero las de los medios de la nota.
-export function pickEventPhotos(results: GoogleImage[], preferredHosts: string[] = [], limit = 6): GooglePhoto[] {
+export function pickEventPhotos(results: GoogleImage[], preferredHosts: string[] = [], limit = 6, match?: (result: GoogleImage) => boolean): GooglePhoto[] {
   const preferred = preferredHosts.map((host) => host.replace(/^www\./, "")).filter(Boolean);
   const isPreferred = (result: GoogleImage) => {
     const host = (result.domain ?? "").replace(/^www\./, "") || hostOf(result.link);
@@ -157,7 +171,7 @@ export function pickEventPhotos(results: GoogleImage[], preferredHosts: string[]
   };
   return results
     .map((result, index) => ({ result, index }))
-    .filter(({ result }) => usable(result) && Number(result.imageWidth ?? 0) >= 600)
+    .filter(({ result }) => usable(result) && Number(result.imageWidth ?? 0) >= 600 && (!match || match(result)))
     .sort((a, b) => Number(isPreferred(b.result)) - Number(isPreferred(a.result)) || a.index - b.index)
     .slice(0, limit)
     .map(({ result }) => toPhoto(result));
@@ -186,7 +200,7 @@ export function pickPortraits(results: GoogleImage[], person: GooglePerson, limi
   };
   return results
     .map((result, index) => ({ result, index }))
-    .filter(({ result }) => usable(result) && Number(result.imageHeight ?? 0) >= 500 && mentionsPerson(result, person))
+    .filter(({ result }) => usable(result) && (Number(result.imageHeight ?? 0) >= 300 || !result.imageHeight) && mentionsPerson(result, person))
     .sort((a, b) => shape(a.result) - shape(b.result) || a.index - b.index)
     .slice(0, limit)
     .map(({ result }) => toPhoto(result));
@@ -207,13 +221,21 @@ export async function searchGoogleImages(apiKey: string, query: SerperQuery, fet
 }
 
 // Foto del hecho: primero lo de las últimas 24 horas; si no sale nada útil, sin filtro.
-export async function googleEventPhotos(apiKey: string, title: string, preferredHosts: string[], fetchImpl: typeof fetch = fetch) {
+// Solo se aceptan fotos que sean de esta noticia (ver aboutStory).
+export async function googleEventPhotos(apiKey: string, title: string, preferredHosts: string[], fetchImpl: typeof fetch = fetch, people: GooglePerson[] = []) {
   const q = storyQuery(title);
-  const recent = pickEventPhotos(await searchGoogleImages(apiKey, { q, tbs: "qdr:d" }, fetchImpl).catch(() => []), preferredHosts);
+  const titleKeys = storyKeys(title);
+  const personKeyList = people.flatMap((person) => personKeys(person));
+  const match = (result: GoogleImage) => aboutStory(result, titleKeys, personKeyList);
+  const recent = pickEventPhotos(await searchGoogleImages(apiKey, { q, tbs: "qdr:d" }, fetchImpl).catch(() => []), preferredHosts, 6, match);
   if (recent.length) return recent;
-  return pickEventPhotos(await searchGoogleImages(apiKey, { q }, fetchImpl).catch(() => []), preferredHosts);
+  return pickEventPhotos(await searchGoogleImages(apiKey, { q }, fetchImpl).catch(() => []), preferredHosts, 6, match);
 }
 
+// Retrato: primero "Nombre exacto"; si no sale nada, el nombre con el país.
 export async function googlePortraits(apiKey: string, person: GooglePerson, fetchImpl: typeof fetch = fetch) {
-  return pickPortraits(await searchGoogleImages(apiKey, { q: personQuery(person) }, fetchImpl).catch(() => []), person);
+  const first = pickPortraits(await searchGoogleImages(apiKey, { q: personQuery(person) }, fetchImpl).catch(() => []), person);
+  if (first.length) return first;
+  const plain = `${person.name.replace(/"/g, "").trim()} República Dominicana`;
+  return pickPortraits(await searchGoogleImages(apiKey, { q: plain }, fetchImpl).catch(() => []), person);
 }

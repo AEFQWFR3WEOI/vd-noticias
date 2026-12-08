@@ -325,6 +325,28 @@ export function normalizeDraft(raw: unknown): AgentDraft | null {
   };
 }
 
+// ---------- rehacer la imagen de un borrador ----------
+
+// Vuelve a buscar la foto o portada de una nota que ya existe, con las personas
+// que indique el editor. Cambia la imagen y la línea del crédito.
+export async function redoArticleImage(env: AgentEnv, articleId: number, names: string[]) {
+  const db = env.DB;
+  const article = (await db.prepare(`SELECT title, body FROM articles WHERE id = ?`).bind(articleId).first()) as unknown as { title: string; body: string } | null;
+  if (!article) return { ok: false, detail: "No existe esa nota" };
+  const seen = (await db.prepare(`SELECT url, source_id, title FROM agent_seen WHERE article_id = ?`).bind(articleId).all()).results as unknown as { url: string; source_id: string; title: string }[];
+  const items: FeedItem[] = seen.map((row) => {
+    const source = NEWS_SOURCES.find((item) => item.id === row.source_id) as unknown as { name?: string; official?: boolean } | undefined;
+    return { sourceId: row.source_id, sourceName: source?.name ?? row.source_id, official: Boolean(source?.official), title: row.title, link: row.url, date: null, summary: "", content: "" };
+  });
+  const log: string[] = [];
+  const people = names.map((name) => name.trim()).filter(Boolean).slice(0, 3).map((name) => ({ name }));
+  const image = await findArticleImage(env, { title: article.title, items, people, place: "", log }, AGENT_EMAIL);
+  if (!image) return { ok: false, detail: `Sin imagen. ${log.join(" · ")}` };
+  const body = /^Fotos?: .*$/m.test(article.body) ? article.body.replace(/^Fotos?: .*$/m, image.credit) : article.body;
+  await db.prepare(`UPDATE articles SET hero_image_url = ?, body = ?, updated_at = ? WHERE id = ?`).bind(image.heroImageUrl, body, new Date().toISOString(), articleId).run();
+  return { ok: true, detail: `${image.credit}. ${log.join(" · ")}`, heroImageUrl: image.heroImageUrl };
+}
+
 // ---------- ejecución ----------
 
 export const AGENT_SCHEMA = [
@@ -438,7 +460,8 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
     const summary = draft.resumen.trim();
     const paragraphs = draft.cuerpo.map((paragraph) => paragraph.trim()).filter(Boolean);
     // Imagen: foto oficial, fotos libres de Wikimedia o collage. Si no hay, queda sin foto.
-    const image = await findArticleImage(env, { title, items: chosen.items, people: (draft.personas ?? []).filter((person) => person?.nombre).map((person) => ({ name: person.nombre, artisticName: person.nombre_artistico || undefined, instagram: person.instagram || undefined })), place: draft.lugar ?? "" }, AGENT_EMAIL).catch(() => null);
+    const imageLog: string[] = [];
+    const image = await findArticleImage(env, { title, items: chosen.items, people: (draft.personas ?? []).filter((person) => person?.nombre).map((person) => ({ name: person.nombre, artisticName: person.nombre_artistico || undefined, instagram: person.instagram || undefined })), place: draft.lugar ?? "", log: imageLog }, AGENT_EMAIL).catch((error) => { imageLog.push(`error: ${error instanceof Error ? error.message : String(error)}`.slice(0, 120)); return null; });
     const body = [...paragraphs, ...(image ? [image.credit] : []), ...material.map((source) => `Fuente consultada: ${source.name} | ${source.link}`)].join("\n\n");
     const categorySlug = SECTIONS.includes(draft.seccion) ? draft.seccion : "nacionales";
     const province = PROVINCES.some((item) => item.slug === draft.provincia) ? draft.provincia : null;
@@ -449,7 +472,7 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, NULL, ?, ?) RETURNING id`)
       .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, image?.heroImageUrl ?? null, province, (draft.ultima_hora || mode === "alert") ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
     const articleId = Number(inserted?.id);
-    const note = `${mode === "alert" ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%. ${image ? image.credit : "Sin foto: falta que el editor la agregue."}`;
+    const note = `${mode === "alert" ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%. ${image ? image.credit : "Sin foto: falta que el editor la agregue."} Imagen: ${imageLog.join(" · ") || "—"}.`;
     await db.batch([
       db.prepare(`INSERT INTO article_revisions (article_id, editor_email, title, body, status, note) VALUES (?, ?, ?, ?, 'draft', ?)`).bind(articleId, AGENT_EMAIL, title, body, note),
       db.prepare(`INSERT INTO audit_log (actor_email, action, entity_type, entity_id, detail) VALUES (?, 'article.created', 'article', ?, 'draft (agente IA)')`).bind(AGENT_EMAIL, String(articleId)),
