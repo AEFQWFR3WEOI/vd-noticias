@@ -22,7 +22,38 @@ export async function POST(request: Request) {
   if (!user || user.role !== "administrator") return Response.json({ error: "Solo el administrador puede ejecutar el agente" }, { status: 403 });
   await getDbReady();
   const { env } = await import("cloudflare:workers");
-  const input = (await request.json().catch(() => null)) as { rehacerImagen?: number; personas?: unknown } | null;
+  const input = (await request.json().catch(() => null)) as { rehacerImagen?: number; personas?: unknown; probarRecorte?: string } | null;
+  // Prueba del recorte de personas (quitar el fondo): dice qué método funciona.
+  if (input?.probarRecorte) {
+    const url = String(input.probarRecorte);
+    const report: Record<string, unknown> = {};
+    const describe = (bytes: Uint8Array) => {
+      const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+      const webp = bytes[8] === 0x57 && bytes[9] === 0x45;
+      return { size: bytes.length, png, pngColorType: png ? bytes[25] : null, webp, webpAlpha: webp ? Boolean(bytes[20] & 0x10) : null };
+    };
+    try {
+      const source = new Uint8Array(await (await fetch(url, { headers: { "user-agent": "Mozilla/5.0" } })).arrayBuffer());
+      report.source = describe(source);
+      const images = (env as unknown as { IMAGES: { input(stream: ReadableStream): { transform(options: Record<string, unknown>): { output(options: { format: string }): Promise<{ response(): Response }> } } } }).IMAGES;
+      for (const [name, transform, format] of [
+        ["binding-png", { segment: "foreground" }, "image/png"],
+        ["binding-png-bg", { segment: "foreground", background: "rgba(0,0,0,0)" }, "image/png"],
+        ["binding-webp", { segment: "foreground" }, "image/webp"],
+      ] as [string, Record<string, unknown>, string][]) {
+        try {
+          const stream = new Response(source as unknown as BodyInit).body as ReadableStream;
+          const result = await images.input(stream).transform(transform).output({ format });
+          report[name] = describe(new Uint8Array(await result.response().arrayBuffer()));
+        } catch (error) { report[name] = String(error instanceof Error ? error.message : error).slice(0, 200); }
+      }
+      try {
+        const response = await fetch(url, { cf: { image: { segment: "foreground", format: "png" } } } as RequestInit);
+        report["fetch-cf-image"] = { status: response.status, resized: response.headers.get("cf-resized"), ...describe(new Uint8Array(await response.arrayBuffer())) };
+      } catch (error) { report["fetch-cf-image"] = String(error instanceof Error ? error.message : error).slice(0, 200); }
+    } catch (error) { report.error = String(error instanceof Error ? error.message : error).slice(0, 200); }
+    return Response.json(report);
+  }
   if (input?.rehacerImagen) {
     const names = Array.isArray(input.personas) ? input.personas.map((name) => String(name)) : [];
     const redone = await redoArticleImage(env, Number(input.rehacerImagen), names);
