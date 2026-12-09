@@ -153,7 +153,7 @@ async function viaImages(images: any, image: PortadaImage, transform: Record<str
 
 // Zona de la foto recortada donde está la persona (píxeles no transparentes),
 // para poder agrandarla en la portada. Lee el PNG directamente.
-async function alphaBox(bytes: Uint8Array): Promise<{ x: number; y: number; w: number; h: number } | null> {
+async function alphaBox(bytes: Uint8Array): Promise<{ x: number; y: number; w: number; h: number; parts: number } | null> {
   if (!(bytes[0] === 0x89 && bytes[1] === 0x50)) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const width = view.getUint32(16), height = view.getUint32(20);
@@ -176,6 +176,7 @@ async function alphaBox(bytes: Uint8Array): Promise<{ x: number; y: number; w: n
   const previous = new Uint8Array(stride);
   const line = new Uint8Array(stride);
   let minX = width, minY = height, maxX = -1, maxY = -1;
+  const mask = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     const start = y * (stride + 1);
     const filter = raw[start];
@@ -198,6 +199,7 @@ async function alphaBox(bytes: Uint8Array): Promise<{ x: number; y: number; w: n
     for (let x = 0; x < width; x++) {
       const alpha = type === 6 ? line[x * 4 + 3] : type === 4 ? line[x * 2 + 1] : (trns && line[x] < trns.length ? trns[line[x]] : 255);
       if (alpha > 40) {
+        mask[y * width + x] = 1;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -207,7 +209,19 @@ async function alphaBox(bytes: Uint8Array): Promise<{ x: number; y: number; w: n
     previous.set(line);
   }
   if (maxX < 0) return null;
-  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+  const w = maxX - minX + 1, h = maxY - minY + 1;
+  // Cuántas cabezas/siluetas hay arriba: bloques de columnas ocupadas en el
+  // primer 30 % de la altura. Más de uno = foto con varias personas.
+  const occupied = new Uint8Array(w);
+  for (let y = minY; y < minY + h * 0.3; y++) for (let x = minX; x <= maxX; x++) if (mask[y * width + x]) occupied[x - minX] = 1;
+  let parts = 0, run = 0, gap = 0;
+  const minRun = w * 0.06, minGap = w * 0.03;
+  for (let x = 0; x <= w; x++) {
+    if (x < w && occupied[x]) { if (gap >= minGap || run === 0) { if (run >= minRun) parts++; run = 0; } run++; gap = 0; }
+    else gap++;
+  }
+  if (run >= minRun) parts++;
+  return { x: minX, y: minY, w, h, parts: Math.max(parts, 1) };
 }
 
 // Medidas de la persona recortada (tamaño del PNG y zona ocupada).
@@ -223,7 +237,12 @@ export async function cutoutPerson(images: any, person: PortadaImage): Promise<{
   if (!images) return { image: null, error: "sin servicio de imágenes" };
   try {
     const cut = await viaImages(images, person, { height: 900, fit: "scale-down", segment: "foreground" }, "image/png");
-    if (hasAlpha(cut)) return { image: { bytes: cut, type: "image/png", cutout: true } };
+    if (hasAlpha(cut)) {
+      // Una sola persona: si el recorte trae a varias (agentes, público), se descarta.
+      const box = await alphaBox(cut).catch(() => null);
+      if (box && box.parts > 1) return { image: null, error: `la foto trae ${box.parts} personas` };
+      return { image: { bytes: cut, type: "image/png", cutout: true } };
+    }
     const kind = cut[0] === 0x89 && cut[1] === 0x50 ? `PNG tipo ${cut[25]}` : `formato ${Array.from(cut.slice(0, 4)).join(",")}`;
     return { image: null, error: `el recorte no trajo transparencia (${kind}, ${cut.length} bytes)` };
   } catch (error) {
