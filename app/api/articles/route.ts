@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDbReady } from "../../../db";
 import { articleRevisions, articles, auditLog } from "../../../db/schema";
 import { canPublish, getEditorialUser } from "../../lib/editorial-auth";
-import { evaluateEditorialQuality } from "../../lib/editorial-quality";
+import { evaluateEditorialQuality, seoText } from "../../lib/editorial-quality";
 import { isProvinceSlug } from "../../lib/provinces";
 
 function slugify(value: string) {
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       isBreaking: Boolean(body.isBreaking),
       isFeatured: Boolean(body.isFeatured),
       seoTitle: title.slice(0, 70),
-      seoDescription: summary.slice(0, 170),
+      seoDescription: seoText(summary),
       publishedAt: status === "published" ? now : null,
       updatedAt: now,
     }).returning();
