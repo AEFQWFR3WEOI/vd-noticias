@@ -15,7 +15,8 @@
 //      Sin personas: la foto del hecho o la del lugar, sola.
 //   5. Si no hay nada que corresponda, la nota queda sin foto para el editor.
 
-import { cutoutPerson, renderPortada } from "./portada";
+import { cutoutPerson, renderPortada, type PreparedPortada } from "./portada";
+import { savePortadaRecipe } from "./portada-recipe";
 import { buildCredit, googleEventPhotos, googlePortraits, hostOf, LOGO_PATTERN, type GooglePhoto } from "./google-images";
 import { parseFeed, parseHomepageLinks, similarity, titleTokens, type FeedItem, type NewsSource } from "./news-agent";
 
@@ -272,12 +273,14 @@ export async function composeImage(images: any, files: { bytes: Uint8Array; type
   return { bytes: new Uint8Array(await result.response().arrayBuffer()), type: "image/jpeg" };
 }
 
-export async function storeImage(env: ImageEnv, file: { bytes: Uint8Array; type: string }, title: string, credit: string, uploadedBy: string) {
+export async function storeImage(env: ImageEnv, file: { bytes: Uint8Array; type: string; prepared?: PreparedPortada }, title: string, credit: string, uploadedBy: string) {
   const extension = file.type.includes("png") ? "png" : file.type.includes("webp") ? "webp" : "jpg";
   const objectKey = `media/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}-agente.${extension}`;
   await env.BUCKET.put(objectKey, file.bytes, { httpMetadata: { contentType: file.type } });
   const row = await env.DB.prepare(`INSERT INTO media_assets (object_key, filename, content_type, size, alt_text, uploaded_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`)
     .bind(objectKey, `agente-${Date.now()}.${extension}`, file.type, file.bytes.length, `${title} — ${credit}`.slice(0, 500), uploadedBy).first();
+  // Portada hecha por el sistema: se guardan sus capas para poder editarla.
+  if (file.prepared) await savePortadaRecipe(env, Number(row.id), file.prepared).catch(() => undefined);
   return `/api/media/${row.id}?kind=image`;
 }
 
@@ -294,7 +297,7 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
   const serperKey = env.SERPER_API_KEY?.trim();
   const usedUrls = new Set<string>();
   const creditOf = (files: { credit: string }[]) => buildCredit(files.map((file) => file.credit));
-  const save = async (file: { bytes: Uint8Array; type: string }, credit: string) => ({ heroImageUrl: await storeImage(env, file, story.title, credit, uploadedBy), credit });
+  const save = async (file: { bytes: Uint8Array; type: string; prepared?: PreparedPortada }, credit: string) => ({ heroImageUrl: await storeImage(env, file, story.title, credit, uploadedBy), credit });
 
   // 1. Fuente oficial (Presidencia/Palacio Nacional, Policía, DNCD, ministerios,
   //    Congreso, JCE, partidos...): su foto se usa directa, sola, a 1280x720 con
