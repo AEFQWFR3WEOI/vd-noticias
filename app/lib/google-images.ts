@@ -238,13 +238,16 @@ export async function googleEventPhotos(apiKey: string, title: string, preferred
   return pickEventPhotos(await searchGoogleImages(apiKey, { q }, fetchImpl).catch(() => []), preferredHosts, 6, match);
 }
 
-// Retrato: primero "Nombre exacto" en imágenes grandes; si no sale nada, el nombre con el país.
+// Retrato: se juntan los resultados de varias búsquedas (primero imágenes
+// grandes, luego "Nombre exacto" normal y, si hacen falta, el nombre con el país),
+// sin repetir. Así, si las grandes no bajan, quedan otras para probar.
 export async function googlePortraits(apiKey: string, person: GooglePerson, fetchImpl: typeof fetch = fetch) {
-  // Primero solo imágenes grandes (isz:l); si no hay, cualquier tamaño (el filtro de alto sigue).
-  const large = pickPortraits(await searchGoogleImages(apiKey, { q: personQuery(person), tbs: "isz:l" }, fetchImpl).catch(() => []), person);
-  if (large.length) return large;
-  const first = pickPortraits(await searchGoogleImages(apiKey, { q: personQuery(person) }, fetchImpl).catch(() => []), person);
-  if (first.length) return first;
-  const plain = `${person.name.replace(/"/g, "").trim()} República Dominicana`;
-  return pickPortraits(await searchGoogleImages(apiKey, { q: plain }, fetchImpl).catch(() => []), person);
+  const seen = new Set<string>();
+  const all: GooglePhoto[] = [];
+  const add = (photos: GooglePhoto[]) => { for (const photo of photos) if (!seen.has(photo.url)) { seen.add(photo.url); all.push(photo); } };
+  const search = async (query: SerperQuery) => pickPortraits(await searchGoogleImages(apiKey, query, fetchImpl).catch(() => []), person, 8);
+  add(await search({ q: personQuery(person), tbs: "isz:l" }));
+  if (all.length < 8) add(await search({ q: personQuery(person) }));
+  if (all.length < 4) add(await search({ q: `${person.name.replace(/"/g, "").trim()} República Dominicana` }));
+  return all.slice(0, 12);
 }

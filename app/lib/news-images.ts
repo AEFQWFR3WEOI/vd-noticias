@@ -328,11 +328,12 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
     let reason = "";
     const candidates = serperKey ? await googlePortraits(serperKey, person).catch(() => []) : [];
     let tries = 0;
+    let failed = 0;
     for (const photo of candidates) {
       if (usedUrls.has(photo.url)) continue;
-      if (tries++ >= 6) break; // hasta 6 fotos: se descartan las de poca calidad o mal encuadre
+      if (tries++ >= 8) break; // hasta 8 fotos: se descartan las que no bajan, las de poca calidad o mal encuadre
       const file = await downloadFromWeb(photo).catch(() => null);
-      if (!file) continue;
+      if (!file) { failed++; continue; }
       const cut = await cutoutPerson(env.IMAGES, { bytes: file.bytes, type: file.type });
       if (cut.image) { usedUrls.add(photo.url); chosen = { ...cut.image, credit: photo.credit, cutout: true }; break; }
       reason = cut.error ?? reason;
@@ -346,7 +347,7 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
         else { reason = cut.error ?? reason; chosen ??= other; }
       }
     }
-    log.push(`${person.name}: ${!chosen ? "sin foto" : chosen.cutout ? "recortada" : `sin recorte (${reason || "?"})`}`);
+    log.push(`${person.name}: ${!chosen ? `sin foto (${candidates.length} en Google, ${failed} no bajaron)` : chosen.cutout ? "recortada" : `sin recorte (${reason || "?"})`}`);
     if (chosen) people.push(chosen);
   }
   let eventPhoto: Awaited<ReturnType<typeof fetchFile>> = null;
