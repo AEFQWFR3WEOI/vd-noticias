@@ -8,15 +8,17 @@
 // imágenes de Cloudflare.
 
 import { CREDIT_FONT_BASE64 } from "./fonts/credit-font";
+import { buildLayersSvg, PORTADA_HEIGHT, PORTADA_WIDTH, type LayerAdjust, type LayerBox, type SvgLayer } from "./portada-svg";
+
+export { PORTADA_HEIGHT, PORTADA_WIDTH };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export type PortadaImage = { bytes: Uint8Array; type: string; width?: number; height?: number; cutout?: boolean; box?: { x: number; y: number; w: number; h: number } };
+// key/prepared: capa guardada de una portada anterior (ya recortada).
+export type PortadaImage = LayerAdjust & { bytes: Uint8Array; type: string; width?: number; height?: number; cutout?: boolean; box?: LayerBox; key?: string; prepared?: boolean };
 // framed: la foto del hecho no es oficial (Google/Instagram). Sin personas, va en
 // un recuadro sobre el fondo VD, nunca a pantalla completa.
 export type PortadaInput = { people: PortadaImage[]; circle?: PortadaImage | null; credit: string; framed?: boolean };
 
-export const PORTADA_WIDTH = 1280;
-export const PORTADA_HEIGHT = 720;
 
 function base64(bytes: Uint8Array) {
   let binary = "";
@@ -33,7 +35,6 @@ export function personSlots(count: number, hasCircle: boolean) {
 export const PERSON_TOP = 40;
 
 const dataUri = (image: PortadaImage) => `data:${image.type};base64,${base64(image.bytes)}`;
-const escapeXml = (value: string) => value.replace(/[<>&"']/g, (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[char]!);
 
 // ¿Es un PNG con transparencia (persona ya recortada)?
 export function hasAlpha(bytes: Uint8Array) {
@@ -51,76 +52,10 @@ export function hasAlpha(bytes: Uint8Array) {
   return false;
 }
 
+// El dibujo está en portada-svg.ts (lo comparte el editor de portadas).
 export function buildPortadaSvg(input: PortadaInput) {
-  const W = PORTADA_WIDTH;
-  const H = PORTADA_HEIGHT;
-  const people = input.people.slice(0, 2);
-  const scene = input.circle ?? null;
-  const parts: string[] = [];
-
-  parts.push(`<defs>
-    <radialGradient id="bg" cx="50%" cy="40%" r="80%"><stop offset="0" stop-color="#6e0f16"/><stop offset=".65" stop-color="#3a070c"/><stop offset="1" stop-color="#140204"/></radialGradient>
-    <linearGradient id="redfloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a000a" stop-opacity="0"/><stop offset=".45" stop-color="#8a000a" stop-opacity=".22"/><stop offset="1" stop-color="#7a0008" stop-opacity=".95"/></linearGradient>
-    <linearGradient id="redside" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a0008" stop-opacity=".7"/><stop offset=".3" stop-color="#5a0008" stop-opacity="0"/><stop offset=".7" stop-color="#5a0008" stop-opacity="0"/><stop offset="1" stop-color="#5a0008" stop-opacity=".55"/></linearGradient>
-    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset=".78" stop-color="#5a0008" stop-opacity="0"/><stop offset="1" stop-color="#5a0008" stop-opacity=".6"/></linearGradient>
-    <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#000"/></pattern>
-    <filter id="scene"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope=".85"/><feFuncG type="linear" slope=".85"/><feFuncB type="linear" slope=".85"/></feComponentTransfer></filter>
-    <filter id="gray"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.08"/><feFuncG type="linear" slope="1.08"/><feFuncB type="linear" slope="1.08"/></feComponentTransfer></filter>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000" flood-opacity=".6"/></filter>
-    <filter id="grayshadow" x="-20%" y="-20%" width="140%" height="140%"><feColorMatrix type="saturate" values="0"/><feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000" flood-opacity=".55"/></filter>
-  </defs>`);
-
-  // Foto oficial sin personas: va directa, a pantalla completa y en color.
-  if (!people.length && scene && !input.framed) {
-    parts.push(`<image href="${dataUri(scene)}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`);
-  } else {
-    // Fondo: la foto del hecho en gris, con degradado rojo y textura de puntos.
-    parts.push(`<rect width="${W}" height="${H}" fill="url(#bg)"/>`);
-    if (scene) parts.push(`<image href="${dataUri(scene)}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" filter="url(#scene)"/>`);
-    parts.push(`<rect width="${W}" height="${H}" fill="url(#redside)"/>`);
-    parts.push(`<rect width="${W}" height="${H}" fill="url(#redfloor)"/>`);
-    parts.push(`<rect width="${W}" height="${H}" fill="url(#dots)" opacity=".16"/>`);
-
-    // Foto de Google/Instagram sin personas: recuadro con borde blanco.
-    if (!people.length && scene) {
-      const fw = 1000, fh = 562, fx = (W - fw) / 2, fy = (H - fh) / 2 - 12;
-      parts.push(`<rect x="${fx - 10}" y="${fy - 10}" width="${fw + 20}" height="${fh + 20}" fill="#fff" filter="url(#shadow)"/>`);
-      parts.push(`<image href="${dataUri(scene)}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="xMidYMid slice"/>`);
-    }
-
-    // Personas recortadas y grandes, de pecho para arriba, saliendo por abajo.
-    // La principal (en color) delante; la segunda a la derecha en blanco y negro.
-    const centers = people.length >= 2 ? [W * 0.33, W * 0.77] : [W * 0.5];
-    for (let index = people.length - 1; index >= 0; index--) {
-      const person = people[index];
-      const secondary = people.length === 2 && index === 1;
-      const cx = centers[index];
-      if (person.cutout && person.width && person.height) {
-        const box = person.box ?? { x: 0, y: 0, w: person.width, h: person.height };
-        const visible = Math.min(box.h, box.w * 1.35);
-        const scale = (secondary ? H * 0.84 : H * 0.98) / visible;
-        const x = cx - (box.x + box.w / 2) * scale;
-        const y = (secondary ? H * 0.17 : H * 0.03) - box.y * scale;
-        parts.push(`<image href="${dataUri(person)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(person.width * scale).toFixed(1)}" height="${(person.height * scale).toFixed(1)}" preserveAspectRatio="none" filter="url(#${secondary ? "grayshadow" : "shadow"})"/>`);
-      } else if (person.cutout) {
-        parts.push(`<image href="${dataUri(person)}" x="${cx - 360}" y="${H * 0.04}" width="720" height="${H}" preserveAspectRatio="xMidYMin meet" filter="url(#${secondary ? "grayshadow" : "shadow"})"/>`);
-      } else {
-        // Sin recorte: recuadro con borde blanco (nunca bordes difuminados).
-        const fw = people.length >= 2 ? 500 : 620, fh = H - 110, fx = cx - fw / 2, fy = 40;
-        parts.push(`<clipPath id="p${index}c"><rect x="${fx}" y="${fy}" width="${fw}" height="${fh}"/></clipPath>`);
-        parts.push(`<rect x="${fx - 8}" y="${fy - 8}" width="${fw + 16}" height="${fh + 16}" fill="#fff" filter="url(#shadow)"/>`);
-        parts.push(`<image href="${dataUri(person)}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="xMidYMin slice" clip-path="url(#p${index}c)"${secondary ? ` filter="url(#gray)"` : ""}/>`);
-      }
-    }
-    if (people.length) parts.push(`<rect width="${W}" height="${H}" fill="url(#front)"/>`);
-  }
-
-  // Crédito de las fotos.
-  if (input.credit) {
-    parts.push(`<text x="24" y="${H - 22}" font-family="DejaVu Sans" font-weight="bold" font-size="15" fill="#fff" fill-opacity=".9" stroke="#000" stroke-opacity=".4" stroke-width="2" paint-order="stroke">${escapeXml(input.credit.slice(0, 150))}</text>`);
-  }
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join("")}</svg>`;
+  const layer = (image: PortadaImage): SvgLayer => ({ ...image, href: dataUri(image) });
+  return buildLayersSvg({ people: input.people.slice(0, 2).map(layer), scene: input.circle ? layer(input.circle) : null, credit: input.credit, framed: input.framed });
 }
 
 // ---------- dibujar ----------
@@ -250,39 +185,55 @@ export async function cutoutPerson(images: any, person: PortadaImage): Promise<{
   }
 }
 
+// Prepara una persona: recorte (quita el fondo) y medidas. Si no se puede
+// recortar, la foto se corta a la proporción de su espacio, centrada en la cara.
+async function preparePerson(images: any, person: PortadaImage, slot: { x: number; w: number }): Promise<PortadaImage> {
+  // Capa guardada de una portada anterior (editor): ya está lista.
+  if (person.prepared) return person;
+  // Ya viene recortada (news-images.ts prueba varias fotos hasta lograrlo).
+  if (person.cutout) return { ...(await withBox(person)), prepared: true };
+  if (!images) {
+    const cutout = hasAlpha(person.bytes);
+    return cutout ? { ...(await withBox({ ...person, cutout })), prepared: true } : { ...person, cutout: false, prepared: true };
+  }
+  try {
+    const cut = await viaImages(images, person, { height: 900, fit: "scale-down", segment: "foreground" }, "image/png");
+    if (hasAlpha(cut)) return { ...(await withBox({ bytes: cut, type: "image/png", cutout: true })), prepared: true };
+  } catch { /* sigue sin recorte */ }
+  const size = { width: slot.w, height: PORTADA_HEIGHT - PERSON_TOP, fit: "cover" };
+  const framed = await viaImages(images, person, { ...size, gravity: "face" }, "image/jpeg")
+    .catch(() => viaImages(images, person, { ...size, gravity: "auto" }, "image/jpeg"))
+    .catch(() => viaImages(images, person, { width: 900, fit: "scale-down" }, "image/jpeg"))
+    .catch(() => null);
+  return framed ? { bytes: framed, type: "image/jpeg", cutout: false, prepared: true } : { ...person, cutout: false, prepared: true };
+}
+
+// Lo que se usó para dibujar la portada (se guarda como receta para editarla).
+export type PreparedPortada = { people: PortadaImage[]; circle: PortadaImage | null; credit: string; framed?: boolean };
+
 // Prepara las fotos (tamaño, formato y recorte de personas) y dibuja la portada.
-export async function renderPortada(images: any, input: PortadaInput, render: SvgRenderer = renderWithResvg): Promise<{ bytes: Uint8Array; type: string }> {
+export async function renderPortada(images: any, input: PortadaInput, render: SvgRenderer = renderWithResvg): Promise<{ bytes: Uint8Array; type: string; prepared: PreparedPortada }> {
   const people: PortadaImage[] = [];
   const sources = input.people.slice(0, 2);
   const slots = personSlots(sources.length, Boolean(input.circle));
   for (const [index, person] of sources.entries()) {
-    // Ya viene recortada (news-images.ts prueba varias fotos hasta lograrlo).
-    if (person.cutout) { people.push(await withBox(person)); continue; }
-    if (!images) { people.push({ ...person, cutout: hasAlpha(person.bytes) }); continue; }
-    try {
-      // Recorte de la persona (quita el fondo). Si el servicio no lo hace, se
-      // devuelve la foto sin transparencia y se usa el estilo con bordes fundidos.
-      const cut = await viaImages(images, person, { height: 900, fit: "scale-down", segment: "foreground" }, "image/png");
-      if (hasAlpha(cut)) { people.push({ bytes: cut, type: "image/png", cutout: true }); continue; }
-    } catch { /* sigue sin recorte */ }
-    // Sin recorte: la foto (de Google puede venir en cualquier tamaño) se corta
-    // a la proporción exacta de su espacio, centrada en la cara.
-    const slot = slots[index];
-    const size = { width: slot.w, height: PORTADA_HEIGHT - PERSON_TOP, fit: "cover" };
-    const framed = await viaImages(images, person, { ...size, gravity: "face" }, "image/jpeg")
-      .catch(() => viaImages(images, person, { ...size, gravity: "auto" }, "image/jpeg"))
-      .catch(() => viaImages(images, person, { width: 900, fit: "scale-down" }, "image/jpeg"))
-      .catch(() => null);
-    people.push(framed ? { bytes: framed, type: "image/jpeg", cutout: false } : { ...person, cutout: false });
+    const adjust = { zoom: person.zoom, dx: person.dx, dy: person.dy, gray: person.gray };
+    people.push({ ...(await preparePerson(images, person, slots[index])), ...adjust });
   }
   let circle = input.circle ?? null;
-  if (circle && images) circle = { bytes: await viaImages(images, circle, { width: 1280, fit: "scale-down" }, "image/jpeg").catch(() => circle!.bytes), type: "image/jpeg" };
+  if (circle && images && !circle.prepared) {
+    const source = circle;
+    circle = await viaImages(images, source, { width: 1280, fit: "scale-down" }, "image/jpeg")
+      .then((bytes) => ({ bytes, type: "image/jpeg", prepared: true }))
+      .catch(() => source);
+  }
+  const prepared: PreparedPortada = { people, circle, credit: input.credit, framed: input.framed };
 
-  const png = await render(buildPortadaSvg({ people, circle, credit: input.credit, framed: input.framed }), fontBytes());
-  if (!images) return { bytes: png, type: "image/png" };
+  const png = await render(buildPortadaSvg(prepared), fontBytes());
+  if (!images) return { bytes: png, type: "image/png", prepared };
   try {
-    return { bytes: await viaImages(images, { bytes: png, type: "image/png" }, {}, "image/jpeg"), type: "image/jpeg" };
+    return { bytes: await viaImages(images, { bytes: png, type: "image/png" }, {}, "image/jpeg"), type: "image/jpeg", prepared };
   } catch {
-    return { bytes: png, type: "image/png" };
+    return { bytes: png, type: "image/png", prepared };
   }
 }
