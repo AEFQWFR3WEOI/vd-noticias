@@ -192,7 +192,8 @@ export function mentionsPerson(result: GoogleImage, person: GooglePerson) {
   return personKeys(person).some((key) => text.includes(key));
 }
 
-// Retratos en alta calidad: alto ≥ 700 px y ancho ≥ 450 px, el título o la
+// Retratos en alta calidad: alto ≥ 600 px y ancho ≥ 400 px (luego el recorte exige
+// que la persona mida al menos 420 px), el título o la
 // página nombra a la persona; primero las verticales o cuadradas (de pecho para
 // arriba) y, entre ellas, las más grandes.
 export function pickPortraits(results: GoogleImage[], person: GooglePerson, limit = 6): GooglePhoto[] {
@@ -202,7 +203,7 @@ export function pickPortraits(results: GoogleImage[], person: GooglePerson, limi
   };
   return results
     .map((result, index) => ({ result, index }))
-    .filter(({ result }) => usable(result) && Number(result.imageHeight ?? 0) >= 700 && Number(result.imageWidth ?? 0) >= 450 && mentionsPerson(result, person))
+    .filter(({ result }) => usable(result) && Number(result.imageHeight ?? 0) >= 600 && Number(result.imageWidth ?? 0) >= 400 && mentionsPerson(result, person))
     .sort((a, b) => shape(a.result) - shape(b.result) || Number(Number(b.result.imageHeight ?? 0) >= 1000) - Number(Number(a.result.imageHeight ?? 0) >= 1000) || a.index - b.index)
     .slice(0, limit)
     .map(({ result }) => toPhoto(result));
