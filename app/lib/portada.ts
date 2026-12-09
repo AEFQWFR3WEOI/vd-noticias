@@ -1,16 +1,16 @@
 // Portadas de noticias con el estilo VD (sin logo):
-//   - fondo rojo oscuro con la foto del hecho difuminada detrás;
-//   - una o dos personas recortadas (la segunda en blanco y negro);
-//   - la foto oficial del hecho en un círculo con borde blanco;
+//   - de fondo, la foto del hecho en gris con degradado rojo y textura de puntos;
+//   - una o dos personas recortadas y grandes (la segunda en blanco y negro);
 //   - el crédito de las fotos abajo a la izquierda.
+// Las fotos oficiales sin personas van directas, a pantalla completa.
 // Se dibuja como SVG y se convierte a imagen con resvg (funciona dentro de
 // Cloudflare Workers). El recorte de las personas lo hace el servicio de
-// imágenes de Cloudflare; si no está disponible, la foto se funde con el fondo.
+// imágenes de Cloudflare.
 
 import { CREDIT_FONT_BASE64 } from "./fonts/credit-font";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export type PortadaImage = { bytes: Uint8Array; type: string; width?: number; height?: number; cutout?: boolean };
+export type PortadaImage = { bytes: Uint8Array; type: string; width?: number; height?: number; cutout?: boolean; box?: { x: number; y: number; w: number; h: number } };
 // framed: la foto del hecho no es oficial (Google/Instagram). Sin personas, va en
 // un recuadro sobre el fondo VD, nunca a pantalla completa.
 export type PortadaInput = { people: PortadaImage[]; circle?: PortadaImage | null; credit: string; framed?: boolean };
@@ -55,71 +55,69 @@ export function buildPortadaSvg(input: PortadaInput) {
   const W = PORTADA_WIDTH;
   const H = PORTADA_HEIGHT;
   const people = input.people.slice(0, 2);
-  const circle = input.circle ?? null;
-  const backdrop = circle ?? people[0];
+  const scene = input.circle ?? null;
   const parts: string[] = [];
 
   parts.push(`<defs>
-    <radialGradient id="bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#7d1219"/><stop offset=".6" stop-color="#4a0a0f"/><stop offset="1" stop-color="#1c0306"/></radialGradient>
-    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
-    <linearGradient id="fadeX" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".16" stop-color="#fff"/><stop offset=".84" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <linearGradient id="fadeY" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff"/></linearGradient>
-    <filter id="blur" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="7"/><feColorMatrix type="saturate" values=".15"/></filter>
+    <radialGradient id="bg" cx="50%" cy="40%" r="80%"><stop offset="0" stop-color="#6e0f16"/><stop offset=".65" stop-color="#3a070c"/><stop offset="1" stop-color="#140204"/></radialGradient>
+    <linearGradient id="redfloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a000a" stop-opacity="0"/><stop offset=".45" stop-color="#8a000a" stop-opacity=".22"/><stop offset="1" stop-color="#7a0008" stop-opacity=".95"/></linearGradient>
+    <linearGradient id="redside" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a0008" stop-opacity=".7"/><stop offset=".3" stop-color="#5a0008" stop-opacity="0"/><stop offset=".7" stop-color="#5a0008" stop-opacity="0"/><stop offset="1" stop-color="#5a0008" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset=".78" stop-color="#5a0008" stop-opacity="0"/><stop offset="1" stop-color="#5a0008" stop-opacity=".6"/></linearGradient>
+    <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#000"/></pattern>
+    <filter id="scene"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope=".85"/><feFuncG type="linear" slope=".85"/><feFuncB type="linear" slope=".85"/></feComponentTransfer></filter>
     <filter id="gray"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="1.08"/><feFuncG type="linear" slope="1.08"/><feFuncB type="linear" slope="1.08"/></feComponentTransfer></filter>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".55"/></filter>
-    <filter id="grayshadow" x="-20%" y="-20%" width="140%" height="140%"><feColorMatrix type="saturate" values="0"/><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".55"/></filter>
-    <clipPath id="circle"><circle cx="205" cy="215" r="160"/></clipPath>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000" flood-opacity=".6"/></filter>
+    <filter id="grayshadow" x="-20%" y="-20%" width="140%" height="140%"><feColorMatrix type="saturate" values="0"/><feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000" flood-opacity=".55"/></filter>
   </defs>`);
 
-  // Fondo: rojo oscuro con la foto del hecho difuminada.
-  parts.push(`<rect width="${W}" height="${H}" fill="url(#bg)"/>`);
-  if (backdrop) parts.push(`<image href="${dataUri(backdrop)}" x="-20" y="-20" width="${W + 40}" height="${H + 40}" preserveAspectRatio="xMidYMid slice" opacity=".22" filter="url(#blur)"/>`);
-  parts.push(`<rect width="${W}" height="${H}" fill="#5a0a10" opacity=".35"/>`);
+  // Foto oficial sin personas: va directa, a pantalla completa y en color.
+  if (!people.length && scene && !input.framed) {
+    parts.push(`<image href="${dataUri(scene)}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`);
+  } else {
+    // Fondo: la foto del hecho en gris, con degradado rojo y textura de puntos.
+    parts.push(`<rect width="${W}" height="${H}" fill="url(#bg)"/>`);
+    if (scene) parts.push(`<image href="${dataUri(scene)}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" filter="url(#scene)"/>`);
+    parts.push(`<rect width="${W}" height="${H}" fill="url(#redside)"/>`);
+    parts.push(`<rect width="${W}" height="${H}" fill="url(#redfloor)"/>`);
+    parts.push(`<rect width="${W}" height="${H}" fill="url(#dots)" opacity=".16"/>`);
 
-  // Personas.
-  const slots = personSlots(people.length, Boolean(circle));
-  people.forEach((person, index) => {
-    const slot = slots[index];
-    const top = PERSON_TOP;
-    const height = H - top;
-    const secondary = people.length === 2 && index === 1;
-    if (person.cutout) {
-      parts.push(`<image href="${dataUri(person)}" x="${slot.x}" y="${top}" width="${slot.w}" height="${height}" preserveAspectRatio="xMidYMax meet" filter="url(#${secondary ? "grayshadow" : "shadow"})"/>`);
-    } else {
-      // Sin recorte: la foto va en un recuadro con borde blanco y sombra
-      // (nunca con bordes difuminados).
-      const id = `p${index}`;
-      const fx = slot.x + 24, fy = top + 24, fw = slot.w - 48, fh = height - 72;
-      parts.push(`<clipPath id="${id}c"><rect x="${fx}" y="${fy}" width="${fw}" height="${fh}"/></clipPath>`);
-      parts.push(`<rect x="${fx - 8}" y="${fy - 8}" width="${fw + 16}" height="${fh + 16}" fill="#fff" filter="url(#shadow)"/>`);
-      parts.push(`<image href="${dataUri(person)}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="xMidYMin slice" clip-path="url(#${id}c)"${secondary ? ` filter="url(#gray)"` : ""}/>`);
+    // Foto de Google/Instagram sin personas: recuadro con borde blanco.
+    if (!people.length && scene) {
+      const fw = 1000, fh = 562, fx = (W - fw) / 2, fy = (H - fh) / 2 - 12;
+      parts.push(`<rect x="${fx - 10}" y="${fy - 10}" width="${fw + 20}" height="${fh + 20}" fill="#fff" filter="url(#shadow)"/>`);
+      parts.push(`<image href="${dataUri(scene)}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="xMidYMid slice"/>`);
     }
-  });
 
-  // Sin personas: la foto del hecho ocupa toda la portada.
-  if (!people.length && circle && input.framed) {
-    // Foto de Google/Instagram sin personas: recuadro con borde blanco, sombra y
-    // franja roja, sobre el fondo rojo VD con la misma foto difuminada.
-    const fw = 1000, fh = 562, fx = (W - fw) / 2, fy = (H - fh) / 2 - 12;
-    parts.push(`<rect x="${fx - 10}" y="${fy - 10}" width="${fw + 20}" height="${fh + 20}" fill="#fff" filter="url(#shadow)"/>`);
-    parts.push(`<image href="${dataUri(circle)}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="xMidYMid slice"/>`);
-    parts.push(`<rect x="${fx - 10}" y="${fy + fh + 10}" width="260" height="12" fill="#d0121b"/>`);
-  } else if (!people.length && circle) {
-    parts.push(`<image href="${dataUri(circle)}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice"/>`);
-    parts.push(`<rect width="${W}" height="${H}" fill="#3a060b" opacity=".18"/>`);
-  }
-
-  parts.push(`<rect width="${W}" height="${H}" fill="url(#floor)"/>`);
-
-  // Foto del hecho en el círculo.
-  if (people.length && circle) {
-    parts.push(`<circle cx="205" cy="215" r="170" fill="#fff" filter="url(#shadow)"/>`);
-    parts.push(`<image href="${dataUri(circle)}" x="45" y="55" width="320" height="320" preserveAspectRatio="xMidYMid slice" clip-path="url(#circle)"/>`);
+    // Personas recortadas y grandes, de pecho para arriba, saliendo por abajo.
+    // La principal (en color) delante; la segunda a la derecha en blanco y negro.
+    const centers = people.length >= 2 ? [W * 0.33, W * 0.77] : [W * 0.5];
+    for (let index = people.length - 1; index >= 0; index--) {
+      const person = people[index];
+      const secondary = people.length === 2 && index === 1;
+      const cx = centers[index];
+      if (person.cutout && person.width && person.height) {
+        const box = person.box ?? { x: 0, y: 0, w: person.width, h: person.height };
+        const visible = Math.min(box.h, box.w * 1.35);
+        const scale = (secondary ? H * 0.84 : H * 0.98) / visible;
+        const x = cx - (box.x + box.w / 2) * scale;
+        const y = (secondary ? H * 0.17 : H * 0.03) - box.y * scale;
+        parts.push(`<image href="${dataUri(person)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(person.width * scale).toFixed(1)}" height="${(person.height * scale).toFixed(1)}" preserveAspectRatio="none" filter="url(#${secondary ? "grayshadow" : "shadow"})"/>`);
+      } else if (person.cutout) {
+        parts.push(`<image href="${dataUri(person)}" x="${cx - 360}" y="${H * 0.04}" width="720" height="${H}" preserveAspectRatio="xMidYMin meet" filter="url(#${secondary ? "grayshadow" : "shadow"})"/>`);
+      } else {
+        // Sin recorte: recuadro con borde blanco (nunca bordes difuminados).
+        const fw = people.length >= 2 ? 500 : 620, fh = H - 110, fx = cx - fw / 2, fy = 40;
+        parts.push(`<clipPath id="p${index}c"><rect x="${fx}" y="${fy}" width="${fw}" height="${fh}"/></clipPath>`);
+        parts.push(`<rect x="${fx - 8}" y="${fy - 8}" width="${fw + 16}" height="${fh + 16}" fill="#fff" filter="url(#shadow)"/>`);
+        parts.push(`<image href="${dataUri(person)}" x="${fx}" y="${fy}" width="${fw}" height="${fh}" preserveAspectRatio="xMidYMin slice" clip-path="url(#p${index}c)"${secondary ? ` filter="url(#gray)"` : ""}/>`);
+      }
+    }
+    if (people.length) parts.push(`<rect width="${W}" height="${H}" fill="url(#front)"/>`);
   }
 
   // Crédito de las fotos.
   if (input.credit) {
-    parts.push(`<text x="24" y="${H - 22}" font-family="DejaVu Sans" font-weight="bold" font-size="15" fill="#fff" fill-opacity=".88" stroke="#000" stroke-opacity=".35" stroke-width="2" paint-order="stroke">${escapeXml(input.credit.slice(0, 150))}</text>`);
+    parts.push(`<text x="24" y="${H - 22}" font-family="DejaVu Sans" font-weight="bold" font-size="15" fill="#fff" fill-opacity=".9" stroke="#000" stroke-opacity=".4" stroke-width="2" paint-order="stroke">${escapeXml(input.credit.slice(0, 150))}</text>`);
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join("")}</svg>`;
@@ -153,6 +151,73 @@ async function viaImages(images: any, image: PortadaImage, transform: Record<str
   return new Uint8Array(await result.response().arrayBuffer());
 }
 
+// Zona de la foto recortada donde está la persona (píxeles no transparentes),
+// para poder agrandarla en la portada. Lee el PNG directamente.
+async function alphaBox(bytes: Uint8Array): Promise<{ x: number; y: number; w: number; h: number } | null> {
+  if (!(bytes[0] === 0x89 && bytes[1] === 0x50)) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(16), height = view.getUint32(20);
+  const depth = bytes[24], type = bytes[25], interlace = bytes[28];
+  if (depth !== 8 || interlace !== 0 || ![3, 4, 6].includes(type)) return null;
+  const chunks: Uint8Array[] = [];
+  let trns: Uint8Array | null = null;
+  for (let index = 8; index + 8 <= bytes.length; ) {
+    const length = view.getUint32(index);
+    const name = String.fromCharCode(bytes[index + 4], bytes[index + 5], bytes[index + 6], bytes[index + 7]);
+    if (name === "IDAT") chunks.push(bytes.subarray(index + 8, index + 8 + length));
+    if (name === "tRNS") trns = bytes.subarray(index + 8, index + 8 + length);
+    if (name === "IEND") break;
+    index += 12 + length;
+  }
+  const inflated = new Response(new Blob(chunks as unknown as BlobPart[]).stream().pipeThrough(new DecompressionStream("deflate")));
+  const raw = new Uint8Array(await inflated.arrayBuffer());
+  const bpp = type === 6 ? 4 : type === 4 ? 2 : 1;
+  const stride = width * bpp;
+  const previous = new Uint8Array(stride);
+  const line = new Uint8Array(stride);
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) {
+    const start = y * (stride + 1);
+    const filter = raw[start];
+    for (let x = 0; x < stride; x++) {
+      const value = raw[start + 1 + x];
+      const left = x >= bpp ? line[x - bpp] : 0;
+      const up = previous[x];
+      const corner = x >= bpp ? previous[x - bpp] : 0;
+      let out = value;
+      if (filter === 1) out = value + left;
+      else if (filter === 2) out = value + up;
+      else if (filter === 3) out = value + ((left + up) >> 1);
+      else if (filter === 4) {
+        const guess = left + up - corner;
+        const da = Math.abs(guess - left), db = Math.abs(guess - up), dc = Math.abs(guess - corner);
+        out = value + (da <= db && da <= dc ? left : db <= dc ? up : corner);
+      }
+      line[x] = out & 255;
+    }
+    for (let x = 0; x < width; x++) {
+      const alpha = type === 6 ? line[x * 4 + 3] : type === 4 ? line[x * 2 + 1] : (trns && line[x] < trns.length ? trns[line[x]] : 255);
+      if (alpha > 40) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        maxY = y;
+      }
+    }
+    previous.set(line);
+  }
+  if (maxX < 0) return null;
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+// Medidas de la persona recortada (tamaño del PNG y zona ocupada).
+async function withBox(person: PortadaImage): Promise<PortadaImage> {
+  if (!(person.bytes[0] === 0x89 && person.bytes[1] === 0x50)) return person;
+  const view = new DataView(person.bytes.buffer, person.bytes.byteOffset, person.bytes.byteLength);
+  const box = await alphaBox(person.bytes).catch(() => null);
+  return { ...person, width: view.getUint32(16), height: view.getUint32(20), box: box ?? undefined };
+}
+
 // Quita el fondo de la foto de una persona. Devuelve la imagen recortada o el motivo.
 export async function cutoutPerson(images: any, person: PortadaImage): Promise<{ image: PortadaImage | null; error?: string }> {
   if (!images) return { image: null, error: "sin servicio de imágenes" };
@@ -173,7 +238,7 @@ export async function renderPortada(images: any, input: PortadaInput, render: Sv
   const slots = personSlots(sources.length, Boolean(input.circle));
   for (const [index, person] of sources.entries()) {
     // Ya viene recortada (news-images.ts prueba varias fotos hasta lograrlo).
-    if (person.cutout) { people.push(person); continue; }
+    if (person.cutout) { people.push(await withBox(person)); continue; }
     if (!images) { people.push({ ...person, cutout: hasAlpha(person.bytes) }); continue; }
     try {
       // Recorte de la persona (quita el fondo). Si el servicio no lo hace, se
@@ -192,7 +257,7 @@ export async function renderPortada(images: any, input: PortadaInput, render: Sv
     people.push(framed ? { bytes: framed, type: "image/jpeg", cutout: false } : { ...person, cutout: false });
   }
   let circle = input.circle ?? null;
-  if (circle && images) circle = { bytes: await viaImages(images, circle, { width: 900, fit: "scale-down" }, "image/jpeg").catch(() => circle!.bytes), type: "image/jpeg" };
+  if (circle && images) circle = { bytes: await viaImages(images, circle, { width: 1280, fit: "scale-down" }, "image/jpeg").catch(() => circle!.bytes), type: "image/jpeg" };
 
   const png = await render(buildPortadaSvg({ people, circle, credit: input.credit, framed: input.framed }), fontBytes());
   if (!images) return { bytes: png, type: "image/png" };
