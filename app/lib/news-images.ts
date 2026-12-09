@@ -330,7 +330,7 @@ export async function findArticleImage(env: ImageEnv, story: StoryForImage, uplo
     let tries = 0;
     for (const photo of candidates) {
       if (usedUrls.has(photo.url)) continue;
-      if (tries++ >= 4) break;
+      if (tries++ >= 6) break; // hasta 6 fotos: se descartan las de poca calidad o mal encuadre
       const file = await downloadFromWeb(photo).catch(() => null);
       if (!file) continue;
       const cut = await cutoutPerson(env.IMAGES, { bytes: file.bytes, type: file.type });

@@ -176,6 +176,12 @@ export async function cutoutPerson(images: any, person: PortadaImage): Promise<{
       // Una sola persona: si el recorte trae a varias (agentes, público), se descarta.
       const box = await alphaBox(cut).catch(() => null);
       if (box && box.parts > 1) return { image: null, error: `la foto trae ${box.parts} personas` };
+      // Calidad y encuadre para la portada (la persona sale grande, de pecho para arriba):
+      // - más ancha que alta = foto muy de cerca (solo la cara) o de lado;
+      // - persona de pocos píxeles = se vería borrosa al agrandarla.
+      if (box && box.w > box.h * 1.15) return { image: null, error: "foto muy de cerca (solo la cara)" };
+      const size = box ? Math.round(Math.min(box.h, box.w * 1.35)) : 0;
+      if (box && size < 420) return { image: null, error: `foto de poca calidad (la persona mide ${size} px)` };
       return { image: { bytes: cut, type: "image/png", cutout: true } };
     }
     const kind = cut[0] === 0x89 && cut[1] === 0x50 ? `PNG tipo ${cut[25]}` : `formato ${Array.from(cut.slice(0, 4)).join(",")}`;
