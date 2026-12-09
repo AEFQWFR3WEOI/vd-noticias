@@ -438,9 +438,15 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
 
     let clusters = clusterItems(fresh).filter((cluster) => !covered.some((tokens) => similarity(tokens, cluster.tokens) >= 0.5));
     if (mode === "alert") {
-      clusters = clusters.filter((cluster) => isBreakingCluster(cluster));
-      if (!clusters.length) return await finish({ status: "skipped", detail: "Sin noticias nuevas de último minuto" });
-      const limit = Math.max(1, Number(env.NEWS_AGENT_MAX_PER_HOUR) || 3);
+      // Cada 10 minutos: cualquier noticia nueva de las fuentes, de cualquier
+      // sección (una por revisión, primero las de último minuto). Topes para
+      // no pasar del presupuesto: NEWS_AGENT_MAX_PER_HOUR (6) y NEWS_AGENT_MAX_PER_DAY (70).
+      clusters.sort((a, b) => Number(isBreakingCluster(b)) - Number(isBreakingCluster(a)) || b.score - a.score);
+      if (!clusters.length) return await finish({ status: "skipped", detail: "Sin noticias nuevas" });
+      const dayLimit = Math.max(1, Number((env as { NEWS_AGENT_MAX_PER_DAY?: string }).NEWS_AGENT_MAX_PER_DAY) || 70);
+      const lastDay = await db.prepare(`SELECT count(*) AS total FROM articles WHERE author_email = ? AND created_at > ?`).bind(AGENT_EMAIL, new Date(Date.now() - 24 * 3600_000).toISOString()).first();
+      if (Number(lastDay?.total ?? 0) >= dayLimit) return await finish({ status: "skipped", detail: `Límite de ${dayLimit} notas por día alcanzado` });
+      const limit = Math.max(1, Number(env.NEWS_AGENT_MAX_PER_HOUR) || 6);
       const lastHour = await db.prepare(`SELECT count(*) AS total FROM articles WHERE author_email = ? AND created_at > ?`).bind(AGENT_EMAIL, new Date(Date.now() - 3600_000).toISOString()).first();
       if (Number(lastHour?.total ?? 0) >= limit) return await finish({ status: "skipped", detail: `Límite de ${limit} notas por hora alcanzado` });
     }
@@ -512,9 +518,9 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
 
     const inserted = await db.prepare(`INSERT INTO articles (title, slug, summary, body, category_slug, author_email, hero_image_url, province, status, is_breaking, is_featured, seo_title, seo_description, published_at, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, NULL, ?, ?) RETURNING id`)
-      .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, image?.heroImageUrl ?? null, province, (draft.ultima_hora || mode === "alert") ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
+      .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, image?.heroImageUrl ?? null, province, (draft.ultima_hora || (mode === "alert" && isBreakingCluster(chosen))) ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
     const articleId = Number(inserted?.id);
-    const note = `${mode === "alert" ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%. ${image ? image.credit : "Sin foto: falta que el editor la agregue."} Imagen: ${imageLog.join(" · ") || "—"}.`;
+    const note = `${mode === "alert" && isBreakingCluster(chosen) ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%. ${image ? image.credit : "Sin foto: falta que el editor la agregue."} Imagen: ${imageLog.join(" · ") || "—"}.`;
     await db.batch([
       db.prepare(`INSERT INTO article_revisions (article_id, editor_email, title, body, status, note) VALUES (?, ?, ?, ?, 'draft', ?)`).bind(articleId, AGENT_EMAIL, title, body, note),
       db.prepare(`INSERT INTO audit_log (actor_email, action, entity_type, entity_id, detail) VALUES (?, 'article.created', 'article', ?, 'draft (agente IA)')`).bind(AGENT_EMAIL, String(articleId)),
