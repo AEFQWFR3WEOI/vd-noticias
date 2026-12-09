@@ -26,10 +26,19 @@ export function evaluateEditorialQuality(draft: EditorialDraft): QualityFinding[
   if (title.length < 25) findings.push({ code: "short-title", label: "El titular necesita más contexto.", level: "error" });
   if (title.length > 120) findings.push({ code: "long-title", label: "El titular supera 120 caracteres; conviene hacerlo más directo.", level: "warning" });
   if (summary.length < 80) findings.push({ code: "short-summary", label: "La descripción debe explicar el hecho en al menos 80 caracteres.", level: "error" });
-  if (summary.length > 170) findings.push({ code: "long-summary", label: "La descripción debe mantenerse por debajo de 170 caracteres para buscadores.", level: "error" });
   if (wordCount(body) < 150) findings.push({ code: "thin-body", label: "El artículo necesita al menos 150 palabras verificadas.", level: "error" });
   if (!draft.heroImageUrl) findings.push({ code: "missing-media", label: "Falta la multimedia principal.", level: "warning" });
   return findings;
+}
+
+// Texto para buscadores: el resumen puede ser largo; aquí se corta a 170
+// caracteres sin partir palabras.
+export function seoText(value: string, max = 170) {
+  const text = value.trim().replace(/\s+/g, " ");
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—]+$/, "")}…`;
 }
 
 export function isIndexableArticle(draft: EditorialDraft) {
