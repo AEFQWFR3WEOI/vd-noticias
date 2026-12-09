@@ -18,7 +18,7 @@ export type GoogleImage = {
   link?: string;
 };
 
-export type GooglePhoto = { url: string; credit: string; page?: string; width: number; height: number };
+export type GooglePhoto = { url: string; credit: string; page?: string; width: number; height: number; thumb?: string; title?: string };
 export type GooglePerson = { name: string; artisticName?: string };
 
 export const SERPER_IMAGES_URL = "https://google.serper.dev/images";
@@ -146,6 +146,8 @@ const toPhoto = (result: GoogleImage): GooglePhoto => ({
   page: result.link,
   width: Number(result.imageWidth ?? 0),
   height: Number(result.imageHeight ?? 0),
+  thumb: result.thumbnailUrl,
+  title: result.title,
 });
 
 // Palabras del titular que sirven para saber si una foto es de esta noticia.
