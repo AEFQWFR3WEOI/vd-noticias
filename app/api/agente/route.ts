@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!user || user.role !== "administrator") return Response.json({ error: "Solo el administrador puede ejecutar el agente" }, { status: 403 });
   await getDbReady();
   const { env } = await import("cloudflare:workers");
-  const input = (await request.json().catch(() => null)) as { rehacerImagen?: number; personas?: unknown; probarRecorte?: string } | null;
+  const input = (await request.json().catch(() => null)) as { rehacerImagen?: number; personas?: unknown; probarRecorte?: string; seccion?: string } | null;
   // Muestra el recorte (igual que en la portada) para revisarlo a ojo.
   if (input?.probarRecorte && (input as { ver?: boolean }).ver) {
     const images = (env as unknown as { IMAGES: { input(stream: ReadableStream): { transform(options: Record<string, unknown>): { output(options: { format: string }): Promise<{ response(): Response }> } } } }).IMAGES;
@@ -67,6 +67,8 @@ export async function POST(request: Request) {
     const redone = await redoArticleImage(env, Number(input.rehacerImagen), names);
     return Response.json(redone, { status: redone.ok ? 200 : 422 });
   }
-  const result = await runNewsAgent(env, `manual ${user.email}`);
+  // Con { seccion: "deportes" } escribe una nota solo de esa sección.
+  const focus = typeof input?.seccion === "string" ? input.seccion.trim().toLowerCase() : "";
+  const result = await runNewsAgent(env, `manual ${user.email}`, "hourly", focus);
   return Response.json(result, { status: result.status === "error" ? 500 : 200 });
 }

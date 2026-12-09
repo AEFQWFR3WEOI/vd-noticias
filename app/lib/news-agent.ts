@@ -24,7 +24,7 @@ const USER_AGENT = "Mozilla/5.0 (compatible; VDNoticiasBot/1.0; +https://visiond
 // Sonnet 5.5 y Opus 5.5 rechazan tool_choice forzado, por eso no se usan aquí.
 const DEFAULT_MODEL = "claude-haiku-5-5";
 
-export type NewsSource = { id: string; name: string; home: string; feeds: string[]; official?: boolean };
+export type NewsSource = { id: string; name: string; home: string; feeds: string[]; official?: boolean; section?: string };
 
 // Fuentes elegidas por Miguel (dic 2026). Para agregar otra, añade una línea.
 export const NEWS_SOURCES: NewsSource[] = [
@@ -35,6 +35,13 @@ export const NEWS_SOURCES: NewsSource[] = [
   { id: "presidencia", name: "Presidencia de la República", home: "https://presidencia.gob.do/noticias", feeds: ["https://presidencia.gob.do/rss.xml", "https://presidencia.gob.do/noticias/rss.xml", "https://presidencia.gob.do/feed"], official: true },
   { id: "policia", name: "Policía Nacional", home: "https://policia.gob.do", feeds: ["https://policia.gob.do/feed/"], official: true },
   { id: "dncd", name: "DNCD", home: "https://dncd.gob.do", feeds: ["https://dncd.gob.do/feed/", "https://dncd.gob.do/index.php/feed", "https://dncd.gob.do/rss.xml"], official: true },
+  // Fuentes por sección: así también hay deportes y entretenimiento (sus notas ya van marcadas con la sección).
+  { id: "diariolibre-deportes", name: "Diario Libre", home: "https://www.diariolibre.com/deportes", feeds: ["https://www.diariolibre.com/rss/deportes.xml"], section: "deportes" },
+  { id: "listin-deportes", name: "Listín Diario", home: "https://listindiario.com/el-deporte", feeds: [], section: "deportes" },
+  { id: "ndigital-deportes", name: "N Digital", home: "https://n.com.do/category/deportes/", feeds: ["https://n.com.do/category/deportes/feed/"], section: "deportes" },
+  { id: "elcaribe-deportes", name: "El Caribe", home: "https://www.elcaribe.com.do/seccion/deportes/", feeds: ["https://www.elcaribe.com.do/seccion/deportes/feed/"], section: "deportes" },
+  { id: "diariolibre-entretenimiento", name: "Diario Libre", home: "https://www.diariolibre.com/revista", feeds: ["https://www.diariolibre.com/rss/revista.xml"], section: "entretenimiento" },
+  { id: "listin-entretenimiento", name: "Listín Diario", home: "https://listindiario.com/entretenimiento", feeds: [], section: "entretenimiento" },
 ];
 
 const SECTIONS = ["nacionales", "politica", "economia", "mundo", "deportes", "entretenimiento", "tecnologia", "salud", "educacion", "turismo", "cultura", "planeta"];
@@ -47,7 +54,22 @@ const PRIORITY_WORDS = [
   "precio", "combustible", "apagon", "edesur", "edeeste", "edenorte", "salud", "dengue", "lluvia", "onamet", "coe", "vaguada",
 ];
 
-export type FeedItem = { sourceId: string; sourceName: string; official: boolean; title: string; link: string; date: number | null; summary: string; content: string };
+// Palabras que marcan la sección de un hecho (se buscan en titulares y enlaces).
+const SECTION_WORDS: Record<string, RegExp> = {
+  deportes: /\b(deporte|beisbol|lidom|licey|escogido|aguilas cibaenas|estrellas orientales|toros del este|gigantes del cibao|grandes ligas|mlb|pelotero|jonron|lanzador|nba|baloncesto|futbol|voleibol|boxeo|atleta|atletismo|olimpic|medalla|campeonato|torneo|serie del caribe|reinas del caribe|seleccion nacional|softbol|tenis|ciclismo|maraton)/,
+  entretenimiento: /\b(entretenimiento|farandula|espectaculo|cantante|artista|concierto|premios soberano|reggaeton|bachata|merengue|dembow|actor|actriz|pelicula|influencer|grammy|musica urbana|telenovela|reality)/,
+};
+
+export type FeedItem = { sourceId: string; sourceName: string; official: boolean; title: string; link: string; date: number | null; summary: string; content: string; section?: string };
+
+// Sección del hecho: la de su fuente (si es de sección) o por sus palabras.
+function sectionOf(cluster: { items: FeedItem[] }) {
+  const tagged = cluster.items.find((item) => item.section)?.section;
+  if (tagged) return tagged;
+  const text = normalize(cluster.items.map((item) => `${item.title} ${item.link}`).join(" "));
+  for (const [section, pattern] of Object.entries(SECTION_WORDS)) if (pattern.test(text)) return section;
+  return "";
+}
 
 // ---------- utilidades de texto ----------
 
@@ -100,6 +122,7 @@ export function parseFeed(xml: string, source: NewsSource): FeedItem[] {
       sourceId: source.id,
       sourceName: source.name,
       official: Boolean(source.official),
+      section: source.section,
       title: stripTags(tag(block, "title")),
       link: decodeEntities(link.trim()),
       date: Number.isNaN(date) ? null : date,
@@ -112,18 +135,22 @@ export function parseFeed(xml: string, source: NewsSource): FeedItem[] {
 // Si el sitio no tiene RSS, se toman los enlaces de noticias de su portada.
 export function parseHomepageLinks(html: string, source: NewsSource): FeedItem[] {
   const host = new URL(source.home).hostname.replace(/^www\./, "");
+  const firstPart = new URL(source.home).pathname.split("/").filter(Boolean)[0] ?? "";
+  const sectionPath = source.section && !["category", "seccion"].includes(firstPart) ? firstPart : "";
   const seen = new Set<string>();
   const items: FeedItem[] = [];
   for (const match of html.matchAll(/<a\s[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
     let url: URL;
     try { url = new URL(decodeEntities(match[1]), source.home); } catch { continue; }
     if (url.hostname.replace(/^www\./, "") !== host) continue;
+    // En una página de sección, solo los enlaces de esa sección (no los del menú).
+    if (sectionPath && !url.pathname.startsWith(`/${sectionPath}/`)) continue;
     const last = url.pathname.split("/").filter(Boolean).pop() ?? "";
     if ((last.match(/-/g) ?? []).length < 4) continue;
     const title = stripTags(match[2]);
     if (title.length < 30 || seen.has(url.href)) continue;
     seen.add(url.href);
-    items.push({ sourceId: source.id, sourceName: source.name, official: Boolean(source.official), title, link: url.href, date: null, summary: "", content: "" });
+    items.push({ sourceId: source.id, sourceName: source.name, official: Boolean(source.official), section: source.section, title, link: url.href, date: null, summary: "", content: "" });
   }
   return items.slice(0, 30);
 }
@@ -149,7 +176,7 @@ async function readSource(db: D1, source: NewsSource): Promise<FeedItem[]> {
   }
   try {
     const html = await get(source.home);
-    const discovered = html.match(/<link[^>]+type="application\/(?:rss|atom)\+xml"[^>]*>/i)?.[0].match(/href="([^"]+)"/i)?.[1];
+    const discovered = source.section ? undefined : html.match(/<link[^>]+type="application\/(?:rss|atom)\+xml"[^>]*>/i)?.[0].match(/href="([^"]+)"/i)?.[1];
     if (discovered) {
       const feedUrl = new URL(decodeEntities(discovered), source.home).href;
       const items = parseFeed(await get(feedUrl).catch(() => ""), source);
@@ -378,7 +405,8 @@ function slugify(value: string) {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90);
 }
 
-export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentMode = "hourly"): Promise<AgentResult> {
+// focus: escribir solo de esa sección (p. ej. "deportes").
+export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentMode = "hourly", focus = ""): Promise<AgentResult> {
   const db = env.DB;
   await db.batch(AGENT_SCHEMA.map((statement) => db.prepare(statement)));
   const startedAt = new Date().toISOString();
@@ -395,7 +423,8 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
     if (env.NEWS_AGENT_ENABLED === "false") return await finish({ status: "skipped", detail: "Agente apagado (NEWS_AGENT_ENABLED=false)" });
     if (!env.ANTHROPIC_API_KEY) return await finish({ status: "error", detail: "Falta el secreto ANTHROPIC_API_KEY en Cloudflare" });
 
-    const all = (await Promise.all(NEWS_SOURCES.map((source) => readSource(db, source).catch(() => [])))).flat();
+    const links = new Set<string>();
+    const all = (await Promise.all(NEWS_SOURCES.map((source) => readSource(db, source).catch(() => [])))).flat().filter((item) => !links.has(item.link) && Boolean(links.add(item.link)));
     if (!all.length) return await finish({ status: "error", detail: "Ninguna fuente respondió" });
 
     // Quitar lo ya visto y lo viejo (más de 18 horas).
@@ -415,6 +444,19 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
       const lastHour = await db.prepare(`SELECT count(*) AS total FROM articles WHERE author_email = ? AND created_at > ?`).bind(AGENT_EMAIL, new Date(Date.now() - 3600_000).toISOString()).first();
       if (Number(lastHour?.total ?? 0) >= limit) return await finish({ status: "skipped", detail: `Límite de ${limit} notas por hora alcanzado` });
     }
+    if (focus) {
+      clusters = clusters.filter((cluster) => sectionOf(cluster) === focus);
+      if (!clusters.length) return await finish({ status: "skipped", detail: `Sin hechos nuevos de ${focus} (${all.length} notas leídas)` });
+    } else if (mode === "hourly") {
+      // Variedad: si en las últimas 24 horas hubo menos de 4 notas de deportes o
+      // de entretenimiento, esos hechos suben en la lista.
+      const counts = (await db.prepare(`SELECT category_slug AS slug, count(*) AS total FROM articles WHERE author_email = ? AND created_at > ? GROUP BY category_slug`).bind(AGENT_EMAIL, new Date(Date.now() - 24 * 3600_000).toISOString()).all()).results as { slug: string; total: number }[];
+      for (const cluster of clusters) {
+        const section = sectionOf(cluster);
+        if (section && Number(counts.find((row) => row.slug === section)?.total ?? 0) < 4) cluster.score += 6;
+      }
+      clusters.sort((a, b) => b.score - a.score);
+    }
     if (!clusters.length) return await finish({ status: "skipped", detail: `Sin hechos nuevos (${all.length} notas leídas)` });
 
     const markSeen = async (cluster: Cluster, articleId: number | null) => {
@@ -425,11 +467,11 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
     // Se prueban los 4 hechos más importantes hasta encontrar uno con texto suficiente.
     let chosen: Cluster | null = null;
     let material: { name: string; title: string; link: string; text: string }[] = [];
-    for (const cluster of clusters.slice(0, 4)) {
+    for (const cluster of clusters.slice(0, focus ? 8 : 4)) {
       // Una fuente por medio, máximo 3, priorizando las oficiales.
       const picked: FeedItem[] = [];
       for (const item of [...cluster.items].sort((a, b) => Number(b.official) - Number(a.official))) {
-        if (picked.length < 3 && !picked.some((other) => other.sourceId === item.sourceId)) picked.push(item);
+        if (picked.length < 3 && !picked.some((other) => other.sourceName === item.sourceName)) picked.push(item);
       }
       const texts = [];
       for (const item of picked) {
@@ -463,7 +505,7 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
     const imageLog: string[] = [];
     const image = await findArticleImage(env, { title, items: chosen.items, people: (draft.personas ?? []).filter((person) => person?.nombre).map((person) => ({ name: person.nombre, artisticName: person.nombre_artistico || undefined, instagram: person.instagram || undefined })), place: draft.lugar ?? "", log: imageLog }, AGENT_EMAIL).catch((error) => { imageLog.push(`error: ${error instanceof Error ? error.message : String(error)}`.slice(0, 120)); return null; });
     const body = [...paragraphs, ...(image ? [image.credit] : []), ...material.map((source) => `Fuente consultada: ${source.name} | ${source.link}`)].join("\n\n");
-    const categorySlug = SECTIONS.includes(draft.seccion) ? draft.seccion : "nacionales";
+    const categorySlug = focus && SECTIONS.includes(focus) ? focus : SECTIONS.includes(draft.seccion) ? draft.seccion : "nacionales";
     const province = PROVINCES.some((item) => item.slug === draft.provincia) ? draft.provincia : null;
     const now = new Date().toISOString();
     const slug = `${slugify(title) || "noticia"}-${Date.now().toString(36)}`;
