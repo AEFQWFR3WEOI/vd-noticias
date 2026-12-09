@@ -162,7 +162,8 @@ export function aboutStory(result: GoogleImage, titleKeys: string[], personKeyLi
   return titleKeys.filter((key) => text.includes(key)).length >= Math.min(2, titleKeys.length);
 }
 
-// Foto del hecho: al menos 600 px de ancho; primero las de los medios de la nota.
+// Foto del hecho: al menos 800 px de ancho (va de fondo a pantalla completa);
+// primero las de los medios de la nota y, entre ellas, las más grandes.
 export function pickEventPhotos(results: GoogleImage[], preferredHosts: string[] = [], limit = 6, match?: (result: GoogleImage) => boolean): GooglePhoto[] {
   const preferred = preferredHosts.map((host) => host.replace(/^www\./, "")).filter(Boolean);
   const isPreferred = (result: GoogleImage) => {
@@ -171,8 +172,8 @@ export function pickEventPhotos(results: GoogleImage[], preferredHosts: string[]
   };
   return results
     .map((result, index) => ({ result, index }))
-    .filter(({ result }) => usable(result) && Number(result.imageWidth ?? 0) >= 600 && (!match || match(result)))
-    .sort((a, b) => Number(isPreferred(b.result)) - Number(isPreferred(a.result)) || a.index - b.index)
+    .filter(({ result }) => usable(result) && Number(result.imageWidth ?? 0) >= 800 && (!match || match(result)))
+    .sort((a, b) => Number(isPreferred(b.result)) - Number(isPreferred(a.result)) || Number(Number(b.result.imageWidth ?? 0) >= 1200) - Number(Number(a.result.imageWidth ?? 0) >= 1200) || a.index - b.index)
     .slice(0, limit)
     .map(({ result }) => toPhoto(result));
 }
@@ -191,8 +192,9 @@ export function mentionsPerson(result: GoogleImage, person: GooglePerson) {
   return personKeys(person).some((key) => text.includes(key));
 }
 
-// Retratos: alto ≥ 500 px, el título o la página nombra a la persona y se
-// prefieren las fotos verticales o cuadradas.
+// Retratos en alta calidad: alto ≥ 700 px y ancho ≥ 450 px, el título o la
+// página nombra a la persona; primero las verticales o cuadradas (de pecho para
+// arriba) y, entre ellas, las más grandes.
 export function pickPortraits(results: GoogleImage[], person: GooglePerson, limit = 6): GooglePhoto[] {
   const shape = (result: GoogleImage) => {
     const ratio = Number(result.imageWidth ?? 0) / Math.max(1, Number(result.imageHeight ?? 0));
@@ -200,8 +202,8 @@ export function pickPortraits(results: GoogleImage[], person: GooglePerson, limi
   };
   return results
     .map((result, index) => ({ result, index }))
-    .filter(({ result }) => usable(result) && (Number(result.imageHeight ?? 0) >= 300 || !result.imageHeight) && mentionsPerson(result, person))
-    .sort((a, b) => shape(a.result) - shape(b.result) || a.index - b.index)
+    .filter(({ result }) => usable(result) && Number(result.imageHeight ?? 0) >= 700 && Number(result.imageWidth ?? 0) >= 450 && mentionsPerson(result, person))
+    .sort((a, b) => shape(a.result) - shape(b.result) || Number(Number(b.result.imageHeight ?? 0) >= 1000) - Number(Number(a.result.imageHeight ?? 0) >= 1000) || a.index - b.index)
     .slice(0, limit)
     .map(({ result }) => toPhoto(result));
 }
@@ -227,13 +229,19 @@ export async function googleEventPhotos(apiKey: string, title: string, preferred
   const titleKeys = storyKeys(title);
   const personKeyList = people.flatMap((person) => personKeys(person));
   const match = (result: GoogleImage) => aboutStory(result, titleKeys, personKeyList);
-  const recent = pickEventPhotos(await searchGoogleImages(apiKey, { q, tbs: "qdr:d" }, fetchImpl).catch(() => []), preferredHosts, 6, match);
+  // isz:l = solo imágenes grandes en Google.
+  const recent = pickEventPhotos(await searchGoogleImages(apiKey, { q, tbs: "qdr:d,isz:l" }, fetchImpl).catch(() => []), preferredHosts, 6, match);
   if (recent.length) return recent;
+  const large = pickEventPhotos(await searchGoogleImages(apiKey, { q, tbs: "isz:l" }, fetchImpl).catch(() => []), preferredHosts, 6, match);
+  if (large.length) return large;
   return pickEventPhotos(await searchGoogleImages(apiKey, { q }, fetchImpl).catch(() => []), preferredHosts, 6, match);
 }
 
-// Retrato: primero "Nombre exacto"; si no sale nada, el nombre con el país.
+// Retrato: primero "Nombre exacto" en imágenes grandes; si no sale nada, el nombre con el país.
 export async function googlePortraits(apiKey: string, person: GooglePerson, fetchImpl: typeof fetch = fetch) {
+  // Primero solo imágenes grandes (isz:l); si no hay, cualquier tamaño (el filtro de alto sigue).
+  const large = pickPortraits(await searchGoogleImages(apiKey, { q: personQuery(person), tbs: "isz:l" }, fetchImpl).catch(() => []), person);
+  if (large.length) return large;
   const first = pickPortraits(await searchGoogleImages(apiKey, { q: personQuery(person) }, fetchImpl).catch(() => []), person);
   if (first.length) return first;
   const plain = `${person.name.replace(/"/g, "").trim()} República Dominicana`;
