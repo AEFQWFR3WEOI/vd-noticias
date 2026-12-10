@@ -383,7 +383,9 @@ const MEDIA_INTRO = "(?:lo\\s+(?:informado|publicado|reportado)\\s+por\\s+)?(?:u
 const MEDIA_FIXES: [RegExp, string | ((...parts: string[]) => string)][] = [
   [new RegExp(`(^|[.!?]\\s+)(?:Según(?:\\s+(?:informó|reportó|publicó|indicó|reseñó))?|De acuerdo con|De acuerdo a|Conforme a|Como informó|Como reportó|Como publicó)\\s+${MEDIA_INTRO}${MEDIA}\\s*,\\s*(\\p{L})`, "gu"), (_match, lead, letter) => lead + letter.toUpperCase()],
   [new RegExp(`(^|[.!?]\\s+)${MEDIA}\\s+(?:informó|reportó|publicó|indicó|dio a conocer|reseñó|conoció|supo|pudo conocer|confirmó)\\s+que\\s+(\\p{L})`, "gu"), (_match, lead, letter) => lead + letter.toUpperCase()],
-  [new RegExp(`,?\\s*(?:según(?:\\s+(?:lo\\s+)?(?:informó|reportó|publicó|indicó|reseñó))?|de acuerdo con|de acuerdo a|conforme a|citado por|citada por|reseñó|informó|reportó|publicó|indicó|consignó|recogió)\\s+${MEDIA_INTRO}${MEDIA}(?=[\\s,.;:)]|$)`, "gu"), ""],
+  [new RegExp(`,?\\s*(?:según(?:\\s+(?:lo\\s+)?(?:informó|reportó|publicó|indicó|reseñó))?|de acuerdo con|de acuerdo a|conforme a|citado por|citada por)\\s+${MEDIA_INTRO}${MEDIA}(?=[\\s,.;:)]|$)`, "gu"), ""],
+  // «…, informó Diario Libre.» solo al final de la frase; si la frase sigue, la corrige la IA.
+  [new RegExp(`,\\s*(?:reseñó|informó|reportó|publicó|indicó|consignó|recogió)\\s+${MEDIA_INTRO}${MEDIA}(?=[.;:)]|$)`, "gu"), ""],
   [new RegExp(`\\s+(?:en (?:declaraciones|entrevista|una entrevista|conversación) (?:a|con)|a preguntas de|consultado por|consultada por|contactado por|contactada por)\\s+${MEDIA}(?=[\\s,.;:)]|$)`, "gu"), ""],
   // Frases genéricas: «según reportes de prensa», «según informaron medios de ese país».
   [/(^|[.!?]\s+)(?:Según|De acuerdo con)\s+(?:(?:informaron|reportaron|publicaron)\s+)?(?:reportes de prensa|medios(?: de comunicación)?(?: locales| internacionales| de ese país| de la zona)?|la prensa(?: local| especializada)?|informaciones de prensa)\s*,\s*(\p{L})/gu, (_match, lead, letter) => lead + letter.toUpperCase()],
@@ -429,7 +431,9 @@ export async function rewriteWithoutMedia(apiKey: string, model: string, paragra
     const output = data.content?.find((block) => block.type === "tool_use")?.input?.parrafos;
     if (!Array.isArray(output)) return null;
     const cleaned = output.map((paragraph) => String(paragraph ?? "").replace(/^\[\d+\]\s*/, "").trim()).filter(Boolean);
-    return cleaned.length >= Math.ceil(paragraphs.length / 2) ? cleaned : null;
+    // No se acepta si se pierde texto: debe conservar casi todas las palabras.
+    const words = (list: string[]) => list.join(" ").split(/\s+/).filter(Boolean).length;
+    return cleaned.length >= paragraphs.length - 1 && words(cleaned) >= words(paragraphs) * 0.85 ? cleaned : null;
   } catch {
     return null;
   }
@@ -446,9 +450,21 @@ export async function cleanAgentArticles(env: AgentEnv) {
   const model = env.NEWS_AGENT_MODEL || DEFAULT_MODEL;
   let changed = 0;
   let byAi = 0;
+  let restored = 0;
+  const short: number[] = [];
+  const countWords = (value: string) => value.split(/\s+/).filter(Boolean).length;
   const pending: number[] = [];
   for (const row of rows) {
-    let blocks = row.body.split(/\n{2,}/).filter((block) => !/^Fuente consultada:/i.test(block.trim())).map((block) => (isCredit(block) ? block : removeMediaMentions(block))).filter(Boolean);
+    // Si la limpieza anterior dejó la nota mucho más corta, se parte del texto
+    // original del agente (historial), siempre que nadie más la haya editado.
+    let source = row.body;
+    const original = (await db.prepare(`SELECT body FROM article_revisions WHERE article_id = ? AND editor_email = ? ORDER BY id ASC LIMIT 1`).bind(row.id, AGENT_EMAIL).first()) as { body?: string } | null;
+    const others = (await db.prepare(`SELECT count(*) AS total FROM article_revisions WHERE article_id = ? AND editor_email <> ?`).bind(row.id, AGENT_EMAIL).first()) as { total?: number } | null;
+    if (original?.body && !Number(others?.total ?? 0) && countWords(original.body) > countWords(row.body) * 1.2) {
+      source = [...original.body.split(/\n{2,}/).filter((block) => !isCredit(block)), ...row.body.split(/\n{2,}/).filter(isCredit)].join("\n\n");
+      restored += 1;
+    }
+    let blocks = source.split(/\n{2,}/).filter((block) => !/^Fuente consultada:/i.test(block.trim())).map((block) => (isCredit(block) ? block : removeMediaMentions(block))).filter(Boolean);
     const title = removeMediaMentions(row.title);
     const summary = row.summary ? removeMediaMentions(row.summary) : row.summary;
     const text = () => blocks.filter((block) => !isCredit(block)).join(" ");
@@ -462,8 +478,9 @@ export async function cleanAgentArticles(env: AgentEnv) {
       changed += 1;
     }
     if (mentionsMedia([title, summary ?? "", text()].join(" "))) pending.push(row.id);
+    if (countWords(body) < 150) short.push(row.id);
   }
-  return { ok: true, detail: `${changed} de ${rows.length} notas del agente limpiadas (${byAi} corregidas con IA)`, pending };
+  return { ok: true, detail: `${changed} de ${rows.length} notas del agente limpiadas (${byAi} corregidas con IA, ${restored} restauradas del original)`, pending, short };
 }
 
 // ---------- ejecución ----------
@@ -607,6 +624,13 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
         const fixed = await rewriteWithoutMedia(env.ANTHROPIC_API_KEY, model, draft.cuerpo);
         if (fixed) draft = { ...draft, cuerpo: fixed };
       }
+    }
+
+    // Mínimo para publicar: 150 palabras. Si salió corta, se pide una versión más completa.
+    const bodyWords = (value: AgentDraft) => value.cuerpo.join(" ").split(/\s+/).filter(Boolean).length;
+    if (bodyWords(draft) < 200) {
+      const longer = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material, "Tu versión anterior quedó muy corta. Escribe entre 5 y 8 párrafos (250 a 450 palabras) con todos los datos de las fuentes, sin inventar nada.").catch(() => null);
+      if (longer) { const cleaned = cleanDraft(longer); if (bodyWords(cleaned) > bodyWords(draft) && !mentionsMedia(draftText(cleaned))) draft = cleaned; }
     }
 
     const title = draft.titular.trim().replace(/\.$/, "");
