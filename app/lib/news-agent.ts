@@ -483,6 +483,40 @@ export async function cleanAgentArticles(env: AgentEnv) {
   return { ok: true, detail: `${changed} de ${rows.length} notas del agente limpiadas (${byAi} corregidas con IA, ${restored} restauradas del original)`, pending, short };
 }
 
+// Vuelve a redactar una nota del agente desde sus fuentes (si quedó corta o mal escrita).
+// Conserva la foto y su crédito; la versión anterior queda en el historial.
+export async function rewriteAgentArticle(env: AgentEnv, articleId: number) {
+  const db = env.DB;
+  if (!env.ANTHROPIC_API_KEY) return { ok: false, detail: "Falta el secreto ANTHROPIC_API_KEY" };
+  const article = (await db.prepare(`SELECT title, body FROM articles WHERE id = ?`).bind(articleId).first()) as unknown as { title: string; body: string } | null;
+  if (!article) return { ok: false, detail: "No existe esa nota" };
+  const seen = (await db.prepare(`SELECT url, source_id, title FROM agent_seen WHERE article_id = ?`).bind(articleId).all()).results as unknown as { url: string; source_id: string; title: string }[];
+  const material: { name: string; title: string; link: string; text: string }[] = [];
+  for (const row of seen.slice(0, 4)) {
+    const source = NEWS_SOURCES.find((item) => item.id === row.source_id);
+    const text = extractArticleText(await get(row.url).catch(() => ""));
+    if (text.length > 200) material.push({ name: source?.name ?? row.source_id, title: row.title, link: row.url, text: text.slice(0, 7000) });
+  }
+  if (!material.length) return { ok: false, detail: "No se pudo leer el texto de las fuentes" };
+  const model = env.NEWS_AGENT_MODEL || DEFAULT_MODEL;
+  let draft = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material, "Escribe entre 5 y 8 párrafos (250 a 450 palabras) con todos los datos de las fuentes, sin inventar nada.");
+  draft = { ...draft, titular: removeMediaMentions(draft.titular), resumen: removeMediaMentions(draft.resumen), cuerpo: draft.cuerpo.map(removeMediaMentions).filter(Boolean) };
+  if (mentionsMedia(draft.cuerpo.join(" "))) {
+    const fixed = await rewriteWithoutMedia(env.ANTHROPIC_API_KEY, model, draft.cuerpo);
+    if (fixed) draft = { ...draft, cuerpo: fixed };
+  }
+  const credit = article.body.split(/\n{2,}/).filter((block) => /^Fotos?: /.test(block.trim()));
+  const body = [...draft.cuerpo, ...credit].join("\n\n");
+  const title = draft.titular.trim().replace(/\.$/, "");
+  const summary = draft.resumen.trim();
+  const seo = summary.length <= 170 ? summary : `${summary.slice(0, 169).replace(/\s+\S*$/, "")}…`;
+  await db.batch([
+    db.prepare(`UPDATE articles SET title = ?, summary = ?, body = ?, seo_title = ?, seo_description = ?, updated_at = ? WHERE id = ?`).bind(title, summary, body, title.slice(0, 70), seo, new Date().toISOString(), articleId),
+    db.prepare(`INSERT INTO article_revisions (article_id, editor_email, title, body, status, note) VALUES (?, ?, ?, ?, (SELECT status FROM articles WHERE id = ?), ?)`).bind(articleId, AGENT_EMAIL, title, body, articleId, `Reescrita por el agente IA desde sus fuentes: ${material.map((source) => `${source.name} (${source.link})`).join(", ")}.`),
+  ]);
+  return { ok: true, detail: `${title} — ${draft.cuerpo.join(" ").split(/\s+/).length} palabras` };
+}
+
 // ---------- ejecución ----------
 
 export const AGENT_SCHEMA = [
