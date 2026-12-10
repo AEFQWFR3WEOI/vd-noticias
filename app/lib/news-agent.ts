@@ -263,7 +263,7 @@ Escribes una nota ORIGINAL a partir de las fuentes que te dan. Reglas:
 - Ordena la información a tu manera: no sigas el orden ni la estructura de ninguna fuente. Combina lo que aportan todas.
 - Redacta con tus propias palabras. Nunca copies frases de las fuentes. Solo puedes citar textualmente declaraciones breves de personas, entre comillas y atribuidas ("dijo el ministro...").
 - Usa SOLO hechos que estén en las fuentes. No inventes cifras, nombres, fechas, declaraciones ni contexto. Si algo no está claro, no lo afirmes.
-- Atribuye la información: "según informó la Policía Nacional", "de acuerdo con Diario Libre", etc.
+- VD Noticias es un periódico: escribe los hechos como información PROPIA. NUNCA menciones a otros medios de comunicación (Listín Diario, Diario Libre, N Digital, De Último Minuto, El Caribe, CDN, etc.) ni escribas "según medios locales", "según reportes de prensa" o "informó el periódico". Atribuye solo a las fuentes primarias: autoridades, instituciones, voceros, documentos y personas involucradas ("informó la Policía Nacional", "dijo el ministro", "según el Ministerio Público").
 - Tono neutral y sobrio. En sucesos, respeta a las víctimas: sin detalles morbosos y sin nombres de menores.
 - No escribas "en conclusión", ni opiniones, ni llamados a la acción.
 - "seccion": una de: ${SECTIONS.join(", ")}.
@@ -372,6 +372,52 @@ export async function redoArticleImage(env: AgentEnv, articleId: number, names: 
   const body = /^Fotos?: .*$/m.test(article.body) ? article.body.replace(/^Fotos?: .*$/m, image.credit) : article.body;
   await db.prepare(`UPDATE articles SET hero_image_url = ?, body = ?, updated_at = ? WHERE id = ?`).bind(image.heroImageUrl, body, new Date().toISOString(), articleId).run();
   return { ok: true, detail: `${image.credit}. ${log.join(" · ")}`, heroImageUrl: image.heroImageUrl };
+}
+
+// ---------- otros medios ----------
+// VD Noticias es un periódico: no escribe «según Listín Diario» ni cita a otros
+// medios. Las menciones que se cuelen se quitan del texto.
+const MEDIA_NAMES = ["Listín Diario", "Listin Diario", "el Listín", "Diario Libre", "N Digital", "De Último Minuto", "De Ultimo Minuto", "El Caribe", "periódico Hoy", "Hoy", "El Nacional", "El Día", "El Nuevo Diario", "CDN", "Noticias SIN", "SIN", "Acento", "Telemicro", "Color Visión", "Momento Deportivo RD", "Remolacha", "El Dinero", "Diario Digital RD"];
+const MEDIA = `(?:(?:el|al|del) (?:periódico|diario|medio|portal|rotativo|matutino|vespertino) )?(?:${MEDIA_NAMES.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
+const MEDIA_INTRO = "(?:lo\\s+(?:informado|publicado|reportado)\\s+por\\s+)?(?:una publicación de |un reporte de |una nota de |un reportaje de |informaciones de |reportes de )?";
+const MEDIA_FIXES: [RegExp, string | ((...parts: string[]) => string)][] = [
+  [new RegExp(`(^|[.!?]\\s+)(?:Según(?:\\s+(?:informó|reportó|publicó|indicó|reseñó))?|De acuerdo con|De acuerdo a|Conforme a|Como informó|Como reportó|Como publicó)\\s+${MEDIA_INTRO}${MEDIA}\\s*,\\s*(\\p{L})`, "gu"), (_match, lead, letter) => lead + letter.toUpperCase()],
+  [new RegExp(`(^|[.!?]\\s+)${MEDIA}\\s+(?:informó|reportó|publicó|indicó|dio a conocer|reseñó|conoció|supo|pudo conocer|confirmó)\\s+que\\s+(\\p{L})`, "gu"), (_match, lead, letter) => lead + letter.toUpperCase()],
+  [new RegExp(`,?\\s*(?:según(?:\\s+(?:lo\\s+)?(?:informó|reportó|publicó|indicó|reseñó))?|de acuerdo con|de acuerdo a|conforme a|citado por|citada por|reseñó|informó|reportó|publicó|indicó|consignó|recogió)\\s+${MEDIA_INTRO}${MEDIA}(?=[\\s,.;:)]|$)`, "gu"), ""],
+  [new RegExp(`\\s+(?:en (?:declaraciones|entrevista|una entrevista|conversación) (?:a|con)|a preguntas de|consultado por|consultada por|contactado por|contactada por)\\s+${MEDIA}(?=[\\s,.;:)]|$)`, "gu"), ""],
+];
+const MEDIA_CHECK = /Listín Diario|Listin Diario|Diario Libre|N Digital|De Último Minuto|De Ultimo Minuto|El Nuevo Diario|Noticias SIN|según (?:medios|reportes de prensa|la prensa)/i;
+
+export function removeMediaMentions(text: string) {
+  let out = text;
+  for (const [pattern, replace] of MEDIA_FIXES) out = out.replace(pattern, replace as (...parts: string[]) => string);
+  return out.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([,.;:])/g, "$1").replace(/,\./g, ".").replace(/,\s*,/g, ",").trim();
+}
+
+export function mentionsMedia(text: string) {
+  return MEDIA_CHECK.test(text);
+}
+
+// Limpia las notas que el agente ya escribió: quita las menciones a otros
+// medios y las líneas «Fuente consultada». Las que sigan mencionando un medio
+// se devuelven para revisarlas a mano.
+export async function cleanAgentArticles(env: AgentEnv) {
+  const db = env.DB;
+  const rows = (await db.prepare(`SELECT id, title, summary, body FROM articles WHERE author_email = ?`).bind(AGENT_EMAIL).all()).results as { id: number; title: string; summary: string | null; body: string }[];
+  const seo = (value: string) => (value.length <= 170 ? value : `${value.slice(0, 169).replace(/\s+\S*$/, "")}…`);
+  let changed = 0;
+  const pending: number[] = [];
+  for (const row of rows) {
+    const body = row.body.split(/\n{2,}/).filter((block) => !/^Fuente consultada:/i.test(block.trim())).map((block) => (/^Fotos?: /.test(block.trim()) ? block : removeMediaMentions(block))).filter(Boolean).join("\n\n");
+    const title = removeMediaMentions(row.title);
+    const summary = row.summary ? removeMediaMentions(row.summary) : row.summary;
+    if (body !== row.body || title !== row.title || summary !== row.summary) {
+      await db.prepare(`UPDATE articles SET title = ?, summary = ?, body = ?, seo_description = ?, updated_at = ? WHERE id = ?`).bind(title, summary, body, seo(summary ?? ""), new Date().toISOString(), row.id).run();
+      changed += 1;
+    }
+    if (mentionsMedia([title, summary ?? "", body.split(/\n{2,}/).filter((block) => !/^Fotos?: /.test(block.trim())).join(" ")].join(" "))) pending.push(row.id);
+  }
+  return { ok: true, detail: `${changed} de ${rows.length} notas del agente limpiadas`, pending };
 }
 
 // ---------- ejecución ----------
@@ -504,13 +550,23 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
       }
     }
 
+    // Sin menciones a otros medios: se quitan y, si queda alguna, se reescribe una vez.
+    const cleanDraft = (value: AgentDraft): AgentDraft => ({ ...value, titular: removeMediaMentions(value.titular), resumen: removeMediaMentions(value.resumen), cuerpo: value.cuerpo.map(removeMediaMentions).filter(Boolean) });
+    const draftText = (value: AgentDraft) => [value.titular, value.resumen, ...value.cuerpo].join(" ");
+    draft = cleanDraft(draft);
+    if (mentionsMedia(draftText(draft))) {
+      const again = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material, "Tu versión anterior mencionaba a otros medios de comunicación. VD Noticias es un periódico: escribe los hechos como información propia, sin nombrar a ningún medio.").catch(() => null);
+      if (again) { const cleaned = cleanDraft(again); if (!mentionsMedia(draftText(cleaned))) draft = cleaned; }
+    }
+
     const title = draft.titular.trim().replace(/\.$/, "");
     const summary = draft.resumen.trim();
     const paragraphs = draft.cuerpo.map((paragraph) => paragraph.trim()).filter(Boolean);
     // Imagen: foto oficial, fotos libres de Wikimedia o collage. Si no hay, queda sin foto.
     const imageLog: string[] = [];
     const image = await findArticleImage(env, { title, items: chosen.items, people: (draft.personas ?? []).filter((person) => person?.nombre).map((person) => ({ name: person.nombre, artisticName: person.nombre_artistico || undefined, instagram: person.instagram || undefined })), place: draft.lugar ?? "", log: imageLog }, AGENT_EMAIL).catch((error) => { imageLog.push(`error: ${error instanceof Error ? error.message : String(error)}`.slice(0, 120)); return null; });
-    const body = [...paragraphs, ...(image ? [image.credit] : []), ...material.map((source) => `Fuente consultada: ${source.name} | ${source.link}`)].join("\n\n");
+    // Las fuentes no van en la nota publicada: quedan en el historial (nota de revisión).
+    const body = [...paragraphs, ...(image ? [image.credit] : [])].join("\n\n");
     const categorySlug = focus && SECTIONS.includes(focus) ? focus : SECTIONS.includes(draft.seccion) ? draft.seccion : "nacionales";
     const province = PROVINCES.some((item) => item.slug === draft.provincia) ? draft.provincia : null;
     const now = new Date().toISOString();
@@ -520,7 +576,7 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, NULL, ?, ?) RETURNING id`)
       .bind(title, slug, summary, body, categorySlug, AGENT_EMAIL, image?.heroImageUrl ?? null, province, (draft.ultima_hora || (mode === "alert" && isBreakingCluster(chosen))) ? 1 : 0, title.slice(0, 70), summary.slice(0, 170), now, now).first();
     const articleId = Number(inserted?.id);
-    const note = `${mode === "alert" && isBreakingCluster(chosen) ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => source.name).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%. ${image ? image.credit : "Sin foto: falta que el editor la agregue."} Imagen: ${imageLog.join(" · ") || "—"}.`;
+    const note = `${mode === "alert" && isBreakingCluster(chosen) ? "Último minuto. " : ""}Borrador del agente IA (${model}). Fuentes: ${material.map((source) => `${source.name} (${source.link})`).join(", ")}. Frases repetidas: ${Math.round(ratio * 100)}%. ${image ? image.credit : "Sin foto: falta que el editor la agregue."} Imagen: ${imageLog.join(" · ") || "—"}.`;
     await db.batch([
       db.prepare(`INSERT INTO article_revisions (article_id, editor_email, title, body, status, note) VALUES (?, ?, ?, ?, 'draft', ?)`).bind(articleId, AGENT_EMAIL, title, body, note),
       db.prepare(`INSERT INTO audit_log (actor_email, action, entity_type, entity_id, detail) VALUES (?, 'article.created', 'article', ?, 'draft (agente IA)')`).bind(AGENT_EMAIL, String(articleId)),
