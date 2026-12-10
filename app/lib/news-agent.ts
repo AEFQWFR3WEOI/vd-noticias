@@ -385,8 +385,11 @@ const MEDIA_FIXES: [RegExp, string | ((...parts: string[]) => string)][] = [
   [new RegExp(`(^|[.!?]\\s+)${MEDIA}\\s+(?:informó|reportó|publicó|indicó|dio a conocer|reseñó|conoció|supo|pudo conocer|confirmó)\\s+que\\s+(\\p{L})`, "gu"), (_match, lead, letter) => lead + letter.toUpperCase()],
   [new RegExp(`,?\\s*(?:según(?:\\s+(?:lo\\s+)?(?:informó|reportó|publicó|indicó|reseñó))?|de acuerdo con|de acuerdo a|conforme a|citado por|citada por|reseñó|informó|reportó|publicó|indicó|consignó|recogió)\\s+${MEDIA_INTRO}${MEDIA}(?=[\\s,.;:)]|$)`, "gu"), ""],
   [new RegExp(`\\s+(?:en (?:declaraciones|entrevista|una entrevista|conversación) (?:a|con)|a preguntas de|consultado por|consultada por|contactado por|contactada por)\\s+${MEDIA}(?=[\\s,.;:)]|$)`, "gu"), ""],
+  // Frases genéricas: «según reportes de prensa», «según informaron medios de ese país».
+  [/(^|[.!?]\s+)(?:Según|De acuerdo con)\s+(?:(?:informaron|reportaron|publicaron)\s+)?(?:reportes de prensa|medios(?: de comunicación)?(?: locales| internacionales| de ese país| de la zona)?|la prensa(?: local| especializada)?|informaciones de prensa)\s*,\s*(\p{L})/gu, (_match, lead, letter) => lead + letter.toUpperCase()],
+  [/,?\s*(?:según|de acuerdo con)\s+(?:(?:informaron|reportaron|publicaron)\s+)?(?:reportes de prensa|medios(?: de comunicación)?(?: locales| internacionales| de ese país| de la zona)?|la prensa(?: local| especializada)?|informaciones de prensa)(?=[\s,.;:)]|$)/gu, ""],
 ];
-const MEDIA_CHECK = /Listín Diario|Listin Diario|Diario Libre|N Digital|De Último Minuto|De Ultimo Minuto|El Nuevo Diario|Noticias SIN|según (?:medios|reportes de prensa|la prensa)/i;
+const MEDIA_CHECK = /\b(?:Listín Diario|Listin Diario|Diario Libre|N Digital|De Último Minuto|De Ultimo Minuto|El Nuevo Diario|Noticias SIN)\b|[Ss]egún (?:(?:informaron|reportaron)\s+)?(?:medios|reportes de prensa|la prensa)/;
 
 export function removeMediaMentions(text: string) {
   let out = text;
