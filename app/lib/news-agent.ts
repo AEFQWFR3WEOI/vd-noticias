@@ -398,26 +398,69 @@ export function mentionsMedia(text: string) {
   return MEDIA_CHECK.test(text);
 }
 
+const CLEAN_TOOL = {
+  name: "texto_limpio",
+  description: "Devuelve los párrafos corregidos.",
+  input_schema: { type: "object", properties: { parrafos: { type: "array", items: { type: "string" } } }, required: ["parrafos"] },
+};
+
+// Quita con IA las menciones a otros medios que el limpiador automático no
+// reconoce («indicó a Diario Libre», «la redacción de N Digital recibió…»).
+export async function rewriteWithoutMedia(apiKey: string, model: string, paragraphs: string[]): Promise<string[] | null> {
+  const prompt = [
+    "Estos son los párrafos de una nota de VD Noticias, un periódico dominicano. Corrígelos para que NO mencionen a otros medios de comunicación (Listín Diario, Diario Libre, N Digital, De Último Minuto, El Nuevo Diario, CDN, «la prensa», «la redacción de…», etc.): la información se presenta como propia del periódico.",
+    "Cambia solo las frases que mencionan un medio. Si una frase solo habla del medio (por ejemplo «la información fue publicada por…»), elimínala. Conserva todos los hechos, cifras, nombres y declaraciones; no agregues nada.",
+    "Excepción: si el medio es protagonista del hecho (por ejemplo, una sentencia contra ese medio), puede seguir nombrado.",
+    "",
+    paragraphs.map((paragraph, index) => `[${index + 1}] ${paragraph}`).join("\n\n"),
+  ].join("\n");
+  try {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model, max_tokens: 4000, tools: [CLEAN_TOOL], tool_choice: { type: "tool", name: CLEAN_TOOL.name }, messages: [{ role: "user", content: prompt }] }),
+      signal: AbortSignal.timeout(90000),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { content?: { type: string; input?: { parrafos?: unknown } }[] };
+    const output = data.content?.find((block) => block.type === "tool_use")?.input?.parrafos;
+    if (!Array.isArray(output)) return null;
+    const cleaned = output.map((paragraph) => String(paragraph ?? "").replace(/^\[\d+\]\s*/, "").trim()).filter(Boolean);
+    return cleaned.length >= Math.ceil(paragraphs.length / 2) ? cleaned : null;
+  } catch {
+    return null;
+  }
+}
+
 // Limpia las notas que el agente ya escribió: quita las menciones a otros
-// medios y las líneas «Fuente consultada». Las que sigan mencionando un medio
-// se devuelven para revisarlas a mano.
+// medios y las líneas «Fuente consultada»; lo que el limpiador no reconoce lo
+// corrige la IA. Las que sigan mencionando un medio se devuelven para revisarlas.
 export async function cleanAgentArticles(env: AgentEnv) {
   const db = env.DB;
   const rows = (await db.prepare(`SELECT id, title, summary, body FROM articles WHERE author_email = ?`).bind(AGENT_EMAIL).all()).results as { id: number; title: string; summary: string | null; body: string }[];
   const seo = (value: string) => (value.length <= 170 ? value : `${value.slice(0, 169).replace(/\s+\S*$/, "")}…`);
+  const isCredit = (block: string) => /^Fotos?: /.test(block.trim());
+  const model = env.NEWS_AGENT_MODEL || DEFAULT_MODEL;
   let changed = 0;
+  let byAi = 0;
   const pending: number[] = [];
   for (const row of rows) {
-    const body = row.body.split(/\n{2,}/).filter((block) => !/^Fuente consultada:/i.test(block.trim())).map((block) => (/^Fotos?: /.test(block.trim()) ? block : removeMediaMentions(block))).filter(Boolean).join("\n\n");
+    let blocks = row.body.split(/\n{2,}/).filter((block) => !/^Fuente consultada:/i.test(block.trim())).map((block) => (isCredit(block) ? block : removeMediaMentions(block))).filter(Boolean);
     const title = removeMediaMentions(row.title);
     const summary = row.summary ? removeMediaMentions(row.summary) : row.summary;
+    const text = () => blocks.filter((block) => !isCredit(block)).join(" ");
+    if (mentionsMedia(text()) && env.ANTHROPIC_API_KEY) {
+      const fixed = await rewriteWithoutMedia(env.ANTHROPIC_API_KEY, model, blocks.filter((block) => !isCredit(block)));
+      if (fixed) { blocks = [...fixed, ...blocks.filter(isCredit)]; byAi += 1; }
+    }
+    const body = blocks.join("\n\n");
     if (body !== row.body || title !== row.title || summary !== row.summary) {
       await db.prepare(`UPDATE articles SET title = ?, summary = ?, body = ?, seo_description = ?, updated_at = ? WHERE id = ?`).bind(title, summary, body, seo(summary ?? ""), new Date().toISOString(), row.id).run();
       changed += 1;
     }
-    if (mentionsMedia([title, summary ?? "", body.split(/\n{2,}/).filter((block) => !/^Fotos?: /.test(block.trim())).join(" ")].join(" "))) pending.push(row.id);
+    if (mentionsMedia([title, summary ?? "", text()].join(" "))) pending.push(row.id);
   }
-  return { ok: true, detail: `${changed} de ${rows.length} notas del agente limpiadas`, pending };
+  return { ok: true, detail: `${changed} de ${rows.length} notas del agente limpiadas (${byAi} corregidas con IA)`, pending };
 }
 
 // ---------- ejecución ----------
@@ -557,6 +600,10 @@ export async function runNewsAgent(env: AgentEnv, trigger = "cron", mode: AgentM
     if (mentionsMedia(draftText(draft))) {
       const again = await writeWithClaude(env.ANTHROPIC_API_KEY, model, material, "Tu versión anterior mencionaba a otros medios de comunicación. VD Noticias es un periódico: escribe los hechos como información propia, sin nombrar a ningún medio.").catch(() => null);
       if (again) { const cleaned = cleanDraft(again); if (!mentionsMedia(draftText(cleaned))) draft = cleaned; }
+      if (mentionsMedia(draftText(draft))) {
+        const fixed = await rewriteWithoutMedia(env.ANTHROPIC_API_KEY, model, draft.cuerpo);
+        if (fixed) draft = { ...draft, cuerpo: fixed };
+      }
     }
 
     const title = draft.titular.trim().replace(/\.$/, "");
