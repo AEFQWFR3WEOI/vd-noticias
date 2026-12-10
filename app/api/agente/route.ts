@@ -1,6 +1,6 @@
 import { getDbReady } from "../../../db";
 import { canPublish, getEditorialUser } from "../../lib/editorial-auth";
-import { AGENT_SCHEMA, cleanAgentArticles, NEWS_SOURCES, redoArticleImage, runNewsAgent } from "../../lib/news-agent";
+import { AGENT_SCHEMA, cleanAgentArticles, NEWS_SOURCES, redoArticleImage, rewriteAgentArticle, runNewsAgent } from "../../lib/news-agent";
 
 // Estado del agente de redacción IA (editores y administradores).
 export async function GET() {
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!user || user.role !== "administrator") return Response.json({ error: "Solo el administrador puede ejecutar el agente" }, { status: 403 });
   await getDbReady();
   const { env } = await import("cloudflare:workers");
-  const input = (await request.json().catch(() => null)) as { rehacerImagen?: number; personas?: unknown; probarRecorte?: string; seccion?: string; limpiarFuentes?: boolean } | null;
+  const input = (await request.json().catch(() => null)) as { rehacerImagen?: number; personas?: unknown; probarRecorte?: string; seccion?: string; limpiarFuentes?: boolean; reescribir?: number } | null;
   // Muestra el recorte (igual que en la portada) para revisarlo a ojo.
   if (input?.probarRecorte && (input as { ver?: boolean }).ver) {
     const images = (env as unknown as { IMAGES: { input(stream: ReadableStream): { transform(options: Record<string, unknown>): { output(options: { format: string }): Promise<{ response(): Response }> } } } }).IMAGES;
@@ -64,6 +64,7 @@ export async function POST(request: Request) {
   }
   // Quita de las notas del agente las menciones a otros medios y «Fuente consultada».
   if (input?.limpiarFuentes) return Response.json(await cleanAgentArticles(env));
+  if (input?.reescribir) return Response.json(await rewriteAgentArticle(env, Number(input.reescribir)));
   if (input?.rehacerImagen) {
     const names = Array.isArray(input.personas) ? input.personas.map((name) => String(name)) : [];
     const redone = await redoArticleImage(env, Number(input.rehacerImagen), names);
